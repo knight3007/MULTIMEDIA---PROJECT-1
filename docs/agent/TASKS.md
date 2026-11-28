@@ -1,5 +1,53 @@
 # Current tasks
 
+## VC-002 — Local commit and G009_R2 build
+
+- **DONE (agent)**, 2026-11-28, owner approved "bước 1 và 2": local commits `e9b718c`, `74aed30` and the docs commit; build `Builds/G009_R2_Win64`. **Not pushed** (needs owner go). **Next (owner):** test Import Excel → Học ngay in G009_R2_Win64.
+
+## G-009-IQ — Image quality (D-067)
+
+- Phase 0 (freeze lifted, D-067) and Phase 1 (offline A/B) **DONE**, 2026-11-28. Winner: V12 scoring, top-1 good 36 → 49 of 74 words; threshold −5.0.
+- Phase 2 **DONE (agent)**, 2026-11-28: `image-pipeline-v3` (V12 scoring, threshold −5.0, meaning-only Qwen hint, word-only PHOTO search, prompt-example copy rejection, multiword fallback). Offline suite 237/237. Not committed.
+- Phase 3 **DONE (agent)**, 2026-11-28: live re-run of 4 workbooks (78 words). Chosen image good/ok/bad/none 46/20/3/9 vs v2 36/24/14/0 (74 words). Dashboard republished with v2/v3 toggle.
+- v3.1 **DONE (agent)**, 2026-11-28 (owner said do it now): Qwen prompt picks TYPE from the Meaning, STATE shows a person or thing (hands only for hand qualities), object nouns stay CONCRETE, example leaks removed (`quiet`, `fast`); single-word Qwen failures fall back to word + meaning (`WORD_PHOTO_FALLBACK`); threshold kept at −5.0 (−5.5 would admit a wrong `tidy`). Live re-run 78 words: good/ok/bad/none 51/21/2/4 (v3: 46/20/3/9); 0 Qwen failures; 74 ready. Remaining: SigLIP still prefers images with matching printed words (borrow, quiet, laugh, fragile); `empty` and `ancient` wrong; `busy` query found lynx photos.
+- v3.2 **DONE (agent)**, 2026-11-28 (owner: fix SigLIP text bias): printed-word penalty `TEXT_PROMPT` with margin 1.0 and weight 1.0. Offline on 70 labelled words: no pick changed; on the v3.1 pools only `throw` changed (badge with printed title -> stick figure), so 52/20/2/4. Stronger settings dropped good images whose subject carries its name (receipt, compass, iron). Measured by exact replay (production logits, max diff 9e-6); no new live run. Remaining text-heavy picks (borrow, fragile, quiet, laugh) have no clearly better candidate in their pools, so they need better search, not scoring.
+- **Superseded open list (v3):** `throw` rejected at −5.14 although passable icons existed (threshold margin thin); Qwen still fails `dive`, `match`, `knit` (single words get no fallback); `thunder`, `tall`, `iron` still wrong (query problem, not scoring); abstract adjectives get weak "finger/hand … icon" queries; `quiet` token leaks into ICON queries. CURATE policy for `although`/`forgive` still unanswered.
+
+## G-009-RT — Real-world multimedia test and remote dashboard
+
+- Status: **DONE (agent)**, 2026-11-28. Owner feedback optional, not a readiness gate (D-062/D-063 unchanged).
+- Results: test_01 15/15 ready; test_02 19/20 (`alarm clock` QUERY_FAILED: Qwen returned word type 'ALARM'); test_03 23/25 (`forgive`, `although` routed CURATE, so no image by design). Visible query defects: `thunder` → "family on beach vacation illustration", `toothpaste` → "toothpaste drink".
+- **Next (owner):** inspect the dashboard; decide whether Qwen query failures and CURATE words need a fallback policy (would change the frozen D-021 policy).
+
+## G-009-PERF — Pipeline speed, auto-ready and Học ngay
+
+- Status: **DONE (agent-verified), OWNER_VERIFICATION_REQUIRED**, 2026-11-28. Decisions D-062–D-066.
+- Kept: SigLIP hybrid; 4 download workers; fetch overlapped with Qwen; background TTS; Docker volume model cache; resume re-validation of the partial pack.
+- Reverted: TTS gate until Qwen is loaded (no measurable gain). Rejected: Qwen batching.
+- **Next (owner):** UI check of Học ngay needs a new Windows build (for example `Builds/G009_R2_Win64`; never overwrite G009_R1_Win64); review auto-ready image quality, because ready means technically checked, not semantically checked; decide whether `knit`-type Qwen query failures need a fallback. Nothing committed or pushed.
+
+## PERF-OPT-1 — Protected pipeline speed changes
+
+- Status: **DONE in working tree**, 2026-11-28, owner-approved. Scope: scorer CUDA auto hybrid path; four concurrent candidate downloads; concurrent EN/JA audio calls. Tests: Python offline suite 222/222. Next: owner diff review; live speed and model behavior not rerun. No commit or push.
+
+## G-009 — Excel and Docker integration
+
+- Status: **IMPLEMENTED, REAL DOCKER VERIFIED BY AGENT (2026-11-28), OWNER_VERIFICATION_REQUIRED**.
+- G-009-R1: isolation flags, OUTPUT_DIR fix, GPU service at job start, flaky G-008 speech test fix; build `game/New Unity Project/Builds/G009_R1_Win64/WordOrbit.exe`.
+- **Next:** owner UI and media review; generated items remain `needs_review`. Nothing committed or pushed.
+- Earlier status: **IMPLEMENTED (mocked verification), OWNER_VERIFICATION_REQUIRED, real Docker run pending separate authorization**, 2026-11-28.
+  - G-009.0 Precheck and environment inspection — done.
+  - G-009.1 ProcessRunner, DockerBridge and commands — done.
+  - G-009.2 Job lifecycle, JobStore, JobMonitor — done.
+  - G-009.3 ImportExcel scene (S03) and workbook validation — done.
+  - G-009.4 PipelineJob scene (S04) and job tracking — done.
+  - G-009.5 PackReview scene and promotion flow — done.
+  - G-009.6 Library wiring and environment gates — done.
+  - G-009.7 Headless tests, build and smoke verification — done.
+- Earlier status: APPROVED, PAUSED before G-009.1, 2026-11-28 (owner: "Duyệt, làm G-009", then asked to wait). G-009.0 precheck findings: Docker Desktop was not running (`docker info` failed), so the image could not be checked. The image copies `collect data script/` at build time, so an image built before `promote_reviewed_pack.py` existed lacks it; promotion needs `docker compose build pipeline` first. Runner stage artifacts in `run-<UUID>/`: `import_manifest.json`, `processing_manifest.json`, `image_selection_manifest.json`, `audio_manifest.json`, `quality_report.json`, `content_pack*/`, `execution_report.json`, `final_review_gallery.html`. Library already has a disabled `ImportExcel` button (`G003Builder.BuildLibrary`). Review is planned as its own PackReview scene reusing `PackMediaLoader`, because the Preview right panel has no room. `StrictJson` only parses, so a small writer is needed for the form. **Paused by the owner before any G-009 code** (owner is setting up multi-agent tooling). Plan approved on 2026-11-28; previously PLAN, OWNER_APPROVAL_REQUIRED. [G-009 plan](../game/G009_IMPLEMENTATION_PLAN_v0.1.md). No G-009 code yet.
+- Owner choices: native file dialog (D-055), in-game review (D-056), detached job with reconnect (D-057). Architecture D-054 PROPOSED.
+- **Next:** the owner approves the plan, then G-009.0 to G-009.7. A live Docker run needs separate authorization.
+
 ## VC-001 — Version control checkpoint (Unity G-008 baseline)
 
 - Status: **PUSHED, NOT MERGED**, 2026-11-28. **VC-001 PUSHED (2026-11-28):** `origin/feature/unity-g008-baseline` = local HEAD `8cefee7` (verified with `git ls-remote`), plus this docs-sync commit. Not merged into `main` (still `57b6ccb`); no force-push, no history rewrite. Commits: `2429b13` ignore/attributes, `c4aa296` Unity project (303), `58e7bc8` tests (41), `0c12d8b` docs, `738c402` promotion tool, `8cefee7` background move + mockup. `origin` is the **public** repository `knight3007/MULTIMEDIA---PROJECT-1`. Not committed: the downloaded background `.jfif` (licence unknown), the Kaggle notebook, `.claude/`, `reports/**`, `game/UXUI/`, `unified_dataset_v1.json`, README, comand.txt, `schedule/`, `docs/contracts/integration_notes.md`.
