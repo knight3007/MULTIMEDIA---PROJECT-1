@@ -146,6 +146,32 @@ class PromoteReviewedPackTests(unittest.TestCase):
         with self.assertRaises(promote.PromotionError):
             self.run_promote(form)
 
+    def test_auto_promote_checks_dual_audio_bytes_and_existing_output(self):
+        pack = json.loads(self.manifest.read_text(encoding="utf-8"))
+        item = pack["items"][0]
+        item["audio_english"] = copy.deepcopy(item["audio"])
+        item["audio_japanese"] = copy.deepcopy(item["audio"])
+        item["extensions"] = {"dual_audio_v1": {
+            "en": {"locale": "en", "text": item["english"], "sha256": item["audio"]["sha256"]},
+            "ja": {"locale": "ja", "text": item["japanese"], "sha256": item["audio"]["sha256"]}}}
+        pack["extensions"] = {"language_modes": {
+            "ENGLISH_TO_VIETNAMESE": {"source": "english", "translation": "vietnamese", "audio": "audio_english"},
+            "JAPANESE_TO_VIETNAMESE": {"source": "japanese", "translation": "vietnamese", "audio": "audio_japanese"}}}
+        self.manifest.write_text(json.dumps(pack), encoding="utf-8")
+        result = promote.auto_promote(self.manifest, self.out)
+        self.assertEqual(result["ready"], 1)
+        promoted = json.loads((self.out / "content_pack.json").read_text(encoding="utf-8"))
+        self.assertEqual(promoted["items"][0]["status"], "ready")
+        self.assertEqual(promoted["items"][0]["quality"]["evidence"][-1]["reviewer"], "auto-pipeline")
+        with self.assertRaises(promote.PromotionError):
+            promote.auto_promote(self.manifest, self.out)
+        shutil.rmtree(self.out)
+        asset_path = self.source / item["audio"]["path"]
+        asset_path.write_bytes(b"tampered")
+        with self.assertRaises(promote.PromotionError):
+            promote.auto_promote(self.manifest, self.out)
+        self.assertFalse(self.out.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

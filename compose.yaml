@@ -18,8 +18,9 @@ x-pipeline: &pipeline
     - type: bind
       source: ${OUTPUT_DIR:-./docker-output}
       target: /app/reports/EXCEL_FULL_PIPELINE_FINAL
-    - type: bind
-      source: ${MODEL_CACHE_DIR:-./docker-model-cache}
+    # Named volume (Linux filesystem inside Docker): model loads are ~3x faster than a Windows bind mount (G-009-PERF).
+    - type: volume
+      source: model-cache
       target: /root/.cache/huggingface
     - type: bind
       source: ./data
@@ -58,3 +59,7 @@ services:
     <<: *pipeline
     profiles: [gpu]
     gpus: all
+
+volumes:
+  model-cache:
+    name: ${MODEL_CACHE_VOLUME:-wo_hf}

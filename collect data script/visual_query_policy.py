@@ -1,7 +1,7 @@
-"""Image pipeline v2 policy: word-type routing, query styling, technical rejection and selection proposal.
+"""Image pipeline policy: word-type routing, query styling, technical rejection and selection proposal.
 
 Derived from the owner-reviewed A-004R selection (see docs/IMAGE_PIPELINE_V2.md):
-concrete nouns keep Qwen's "<word> <class>" photo query; actions, states and social words use a
+concrete nouns use the word or a meaning-specific Qwen query; actions, states and social words use a
 descriptive "... icon" query; time and abstract words use a "... illustration" scene query;
 connectors are never searched automatically (manual curation or NO_SUITABLE_IMAGE).
 """
@@ -13,7 +13,17 @@ from pathlib import Path
 
 from query_generator import QueryGenerationError, normalize_query
 
-POLICY_VERSION = "image-pipeline-v2"
+POLICY_VERSION = "image-pipeline-v3.2"
+SELECTION_NOISE_PROMPTS = ("a picture full of text", "a collage of many small pictures",
+                           "a technical diagram with labels", "a watermarked stock image", "an infographic")
+NOISE_WEIGHT = 0.5
+MIN_SELECTION_SCORE = -5.0
+# A candidate that matches the word printed as text almost as well as a picture of the word is mostly text
+# (badges, labelled clip art). Offline on 70 labelled words this margin changed no pick; stronger settings lost
+# good images whose subject naturally carries its name (receipt, compass, iron).
+TEXT_PROMPT = 'the word "{word}" written in big letters'
+TEXT_MARGIN = 1.0
+TEXT_WEIGHT = 1.0
 WORD_TYPES = ("CONCRETE", "ACTION", "STATE", "SOCIAL", "TIME", "ABSTRACT", "CONNECTOR")
 ROUTES = {"CONCRETE": "PHOTO", "ACTION": "ICON", "STATE": "ICON", "SOCIAL": "ICON",
           "TIME": "SCENE", "ABSTRACT": "SCENE", "CONNECTOR": "CURATE"}
@@ -32,24 +42,26 @@ TYPED_PROMPT = """Classify one English vocabulary word and write one image searc
 Answer in exactly this format: TYPE | query
 
 TYPE is one of:
-CONCRETE = any noun for something you can see or photograph. This includes every animal, food, meal, drink, plant, natural feature such as a river or lake, place, building, institution such as a school or bank, room, vehicle, device, tool, clothing, and every person: jobs, roles, and family members such as uncle or cousin.
+CONCRETE = any noun for something you can see or photograph. This includes every animal, food, meal, drink, plant, natural feature such as a river or lake, weather you can see such as rain, snow or lightning, place, building, institution such as a school or bank, room, vehicle, device, tool, clothing, and every person: jobs, roles, and family members such as uncle or cousin.
 ACTION = a verb, something a person does.
 STATE = an adjective, feeling, or quality.
 SOCIAL = a greeting, polite phrase, thanks, apology, question word, or a word about people being together.
 TIME = a word for a day, a period, or how often something happens.
 ABSTRACT = a noun for something you cannot touch, such as an activity, plan, field, or system.
 CONNECTOR = a grammar word that links clauses, such as although, therefore, but, or if.
-When a word is a noun you can see, always choose CONCRETE. A verb is never CONCRETE, and a noun you cannot touch is never CONCRETE.
+When a Meaning is given, choose TYPE from that Meaning: if it describes doing something, choose ACTION even when the word is also a noun.
+When a word is a noun you can see, always choose CONCRETE. A noun for an object stays CONCRETE even when people hold or use it, such as a hammer or a spoon. A verb is never CONCRETE, and a noun you cannot touch is never CONCRETE.
 
 Query rules:
+If a Meaning or translations are given, the query must show exactly that meaning of the word.
 CONCRETE: the word exactly once followed by one broad class, such as fruit, food, meal, drink, animal, plant, vehicle, building, place, device, clothing, person.
 ACTION: a person doing exactly this action, ending with icon.
-STATE: one simple visible sign of exactly this quality, ending with icon.
+STATE: a person, animal or thing that clearly shows exactly this quality, ending with icon. Show hands or fingers only when the quality is about hands.
 SOCIAL: a person gesture or a simple symbol for exactly this phrase, ending with icon.
 TIME: a calendar page or a clock that shows exactly this time idea, ending with illustration.
 ABSTRACT: one familiar everyday scene of exactly this concept, ending with illustration.
 CONNECTOR: the query is none.
-Describe the given word itself; do not reuse the example scenes. Use 2 to 8 lowercase English words. Never use the words action, object, single, logo, brand, word, text. No digits, no punctuation, no explanation.
+Describe the given word itself; do not reuse the example scenes, and never add a word from an example that does not belong to the given word. Use 2 to 8 lowercase English words. Never use the words action, object, single, logo, brand, word, text. No digits, no punctuation, no explanation.
 
 Examples:
 Input: pear
@@ -64,14 +76,14 @@ Input: lunch
 CONCRETE | lunch meal
 Input: cook
 ACTION | person cooking food icon
-Input: quiet
-STATE | finger on lips quiet icon
+Input: sleepy
+STATE | person yawning in bed icon
 Input: goodbye
 SOCIAL | person waving goodbye icon
 Input: who
 SOCIAL | person silhouette with question mark icon
 Input: run
-ACTION | person running fast icon
+ACTION | person running icon
 Input: weekend
 TIME | calendar with saturday sunday marked illustration
 Input: often
@@ -105,7 +117,12 @@ def parse_typed_output(word: str, text: str) -> TypedQuery:
     route = ROUTES[word_type]
     if route == "CURATE":
         return TypedQuery(word, word_type, route, None)
-    return TypedQuery(word, word_type, route, style_query(word, route, raw_query))
+    query = style_query(word, route, raw_query)
+    for example_word, example_type, example_query in re.findall(
+            r"Input: ([^\n]+)\n([A-Z]+) \| ([^\n]+)", TYPED_PROMPT):
+        if example_word != word and ROUTES[example_type] == route and query == style_query(example_word, route, example_query):
+            raise QueryGenerationError(f"query copies a prompt example for {example_word!r}")
+    return TypedQuery(word, word_type, route, query)
 
 
 def _clean(text: str) -> list[str]:
@@ -133,12 +150,27 @@ def style_query(word: str, route: str, query: str) -> str:
     return normalize_query(" ".join(words))
 
 
-def generate_typed_raw(generator, words: list[str], correction: str | None = None) -> list[tuple[str, bool]]:
+def selection_prompt(word: str, target_sense: str | None = None) -> str:
+    sense = (target_sense or "").strip()
+    return f"a photo of a {word}" + (f", {sense}" if sense else "")
+
+
+def search_query(typed: TypedQuery, has_meaning: bool) -> str | None:
+    return normalize_query(typed.word) if typed.route == "PHOTO" and not has_meaning else typed.query
+
+
+def generate_typed_raw(generator, words: list[str], correction: str | None = None,
+                       hints: list[dict] | None = None) -> list[tuple[str, bool]]:
     """Greedy Qwen generation with TYPED_PROMPT. Mirrors QwenQueryGenerator._generate_raw (whose source is
     hash-pinned by historical benchmarks and therefore not modified)."""
     texts = []
-    for word in words:
-        user = f"Input: {word}" + (f"\n\n{correction}" if correction else "")
+    for index, word in enumerate(words):
+        user = f"Input: {word}"
+        for key, label in (("meaning", "Meaning"), ("japanese", "Japanese"), ("vietnamese", "Vietnamese")):
+            value = hints[index].get(key) if hints else None
+            if value and str(value).strip():
+                user += f"\n{label}: {str(value).strip()}"
+        user += f"\n\n{correction}" if correction else ""
         messages = [{"role": "system", "content": TYPED_PROMPT}, {"role": "user", "content": user}]
         texts.append(generator.tokenizer.apply_chat_template(
             messages, tokenize=False, add_generation_prompt=True, enable_thinking=False))
@@ -157,16 +189,19 @@ def generate_typed_raw(generator, words: list[str], correction: str | None = Non
 TYPED_MAX_NEW_TOKENS = 32
 
 
-def classify_words(words: list[str], generator, raw_fn=None) -> list[TypedQuery]:
+def classify_words(words: list[str], generator, raw_fn=None, hints: list[dict] | None = None) -> list[TypedQuery]:
     """Run prompt v2 through a QwenQueryGenerator (lazy-loaded) with one corrective retry.
     `raw_fn(generator, words, correction)` is injectable for tests."""
     raw_fn = raw_fn or generate_typed_raw
+    if hints is not None and len(hints) != len(words):
+        raise ValueError("hints length must match words")
     generator._load()
     results = []
     for start in range(0, len(words), generator.batch_size):
         batch = words[start:start + generator.batch_size]
-        raw = raw_fn(generator, batch, None)
-        for word, (text, ended) in zip(batch, raw):
+        batch_hints = hints[start:start + generator.batch_size] if hints is not None else None
+        raw = raw_fn(generator, batch, None, hints=batch_hints) if batch_hints is not None else raw_fn(generator, batch, None)
+        for index, (word, (text, ended)) in enumerate(zip(batch, raw)):
             for attempt in range(2):
                 try:
                     if not ended:
@@ -178,7 +213,8 @@ def classify_words(words: list[str], generator, raw_fn=None) -> list[TypedQuery]
                         raise QueryGenerationError(f"typed query for {word!r} failed after one retry: {error}") from error
                     correction = ("The previous answer was invalid. Answer exactly 'TYPE | query' following the rules. "
                                   f"Problem: {error}")
-                    text, ended = raw_fn(generator, [word], correction)[0]
+                    text, ended = (raw_fn(generator, [word], correction, hints=[batch_hints[index]])
+                                   if batch_hints is not None else raw_fn(generator, [word], correction))[0]
     return results
 
 
@@ -247,7 +283,7 @@ def checkerboard_score(grey) -> float:
     return min(row_alt, col_alt) * 4 if min(row_alt, col_alt) >= 0.02 else 0.0
 
 
-def propose(candidates: list[dict], top_k: int = 5) -> dict:
+def propose(candidates: list[dict], top_k: int = 5, min_score: float | None = None) -> dict:
     """Pick the best-scored usable candidate as a PROPOSAL; keep alternatives for the reviewer.
 
     Each candidate dict needs: candidate_id, score (float or None), rejection (str or None).
@@ -257,6 +293,9 @@ def propose(candidates: list[dict], top_k: int = 5) -> dict:
     if not usable:
         return {"status": "NO_SUITABLE_IMAGE", "proposed_candidate_id": None, "alternatives": [],
                 "review_status": "needs_review"}
+    if min_score is not None and usable[0]["score"] < min_score:
+        return {"status": "NO_SUITABLE_IMAGE", "reason": "LOW_CONFIDENCE", "proposed_candidate_id": None,
+                "alternatives": [c["candidate_id"] for c in usable[:top_k]], "review_status": "needs_review"}
     return {"status": "PROPOSED", "proposed_candidate_id": usable[0]["candidate_id"],
             "alternatives": [c["candidate_id"] for c in usable[1:top_k]], "review_status": "needs_review"}
 

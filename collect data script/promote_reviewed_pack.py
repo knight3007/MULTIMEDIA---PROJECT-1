@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from content_pack_builder import PackError, build_pack, load_json
+from content_pack_builder import PackError, asset_file, build_pack, load_json, validate_pack
 
 FORM_SCHEMA = "mp1_owner_pack_review_v1"
 QUALITY = ("semantic_correctness", "image_relevance", "image_visual_quality", "audio_pronunciation")
@@ -166,11 +166,53 @@ def promote(manifest, form_path, output):
     return summary
 
 
+def auto_ready_item(item, root):
+    """Check the bytes and required text before recording automatic approval."""
+    if item.get("status") != "needs_review" or item.get("technical_integrity") != "pass" or item.get("errors"):
+        return False
+    if any(not isinstance(item.get(k), str) or not item[k].strip() for k in ("english", "japanese", "vietnamese")):
+        return False
+    if not item.get("image") or not item.get("audio_english") or not item.get("audio_japanese"):
+        return False
+    errors = []
+    for field in ("image", "audio_english", "audio_japanese"):
+        asset_file(item[field], root, field, errors, True)
+    return not errors
+
+
+def auto_promote(manifest, output):
+    manifest, output = Path(manifest), Path(output)
+    if output.exists():
+        raise PromotionError(f"Output exists: {output}")
+    source = load_json(manifest)
+    validation = validate_pack(source, manifest.parent)
+    if not validation["valid"]:
+        raise PromotionError("Source pack invalid: " + "; ".join(validation["errors"][:5]))
+    form = make_form(manifest)
+    form.update(reviewer="auto-pipeline", basis="automatic technical checks (D-062)")
+    for entry, item in zip(form["items"], source["items"]):
+        if auto_ready_item(item, manifest.parent):
+            entry.update(decision="approved", **{dimension: "pass" for dimension in QUALITY})
+    if form["source_manifest_sha256"] != sha256_file(manifest):
+        raise PromotionError("Source manifest changed during automatic review")
+    pack, summary = apply_review(source, form)
+    try:
+        report = build_pack(pack, output, asset_root=manifest.parent)
+    except PackError as exc:
+        raise PromotionError(str(exc)) from exc
+    summary.update(source_manifest=manifest.as_posix(), source_manifest_sha256=form["source_manifest_sha256"],
+                   pack_id=pack["pack_id"], pack_version=pack["pack_version"],
+                   validation_valid=report["valid"], game_ready_count=report["game_ready_count"])
+    (output / "promotion_report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return summary
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("manifest", type=Path, help="source content_pack.json (never modified)")
     parser.add_argument("--make-form", type=Path, help="write a new review form here and stop")
     parser.add_argument("--review", type=Path, help="owner-filled review form")
+    parser.add_argument("--auto", action="store_true", help="approve technically valid items automatically")
     parser.add_argument("--output", type=Path, help="new reviewed pack folder (must not exist)")
     args = parser.parse_args(argv)
     try:
@@ -179,6 +221,11 @@ def main(argv=None):
                 raise PromotionError(f"Form exists: {args.make_form}")
             args.make_form.write_text(json.dumps(make_form(args.manifest), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             print(f"Review form written: {args.make_form}")
+            return 0
+        if args.auto:
+            if not args.output or args.review:
+                parser.error("--auto requires --output and cannot be combined with --review")
+            print(json.dumps(auto_promote(args.manifest, args.output), ensure_ascii=False, indent=2))
             return 0
         if not (args.review and args.output):
             parser.error("--review and --output are required to promote")

@@ -1,8 +1,8 @@
-"""Image pipeline v2 runner (frozen policy, see docs/IMAGE_PIPELINE_V2.md).
+"""Image pipeline runner (see docs/IMAGE_PIPELINE_V2.md for its earlier policy).
 
-Per item: approved-image reuse -> Qwen v2 word type + query -> route
+Per item: approved-image reuse -> Qwen word type + query -> route
 (PHOTO/ICON/SCENE search, CONNECTOR -> NEEDS_CURATION) -> download + normalize (FIX-001)
--> technical rejection -> SigLIP rank -> proposal with alternatives, always `needs_review`.
+-> technical rejection -> SigLIP rank -> confidence-gated proposal, always `needs_review`.
 
 Writes only under the given output directory. It never edits data/, the registry or the dataset.
 """
@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from collector_common import PROJECT_ROOT, CollectionError
 
 SEARCH_SETTINGS = {"page_size": 7, "timeout": 20, "retries": 2, "retry_delay": 2.0}
 DOWNLOAD_SETTINGS = {"timeout": 20, "retries": 2, "retry_delay": 2.0}
+DOWNLOAD_WORKERS = 4
 APPROVED_REGISTRY = PROJECT_ROOT / "data" / "vocabulary" / "approved_images_v1.json"
 
 
@@ -47,32 +49,47 @@ def reuse_approved(item: dict, approved: dict, root: Path = PROJECT_ROOT) -> dic
 
 
 def process_item(item: dict, out_dir: Path, *, typed: policy.TypedQuery | None = None, generator=None,
-                 scorer=None, approved: dict | None = None, search=None, download=None, normalize=None) -> dict:
-    """Process one {item_id, english, japanese, vietnamese}. Dependencies are injectable for tests."""
+                 scorer=None, approved: dict | None = None, search=None, download=None, normalize=None,
+                 prefetched: dict | None = None) -> dict:
+    """Process one {item_id, english, japanese, vietnamese}. Dependencies are injectable for tests.
+
+    `prefetched` is a fetch_item result for the same item and typed query, so search and downloads can
+    run while Qwen classifies later words; scoring and proposal stay identical.
+    """
+    reused = reuse_approved(item, approved or {})
+    if reused:
+        return {"item_id": item["item_id"], "english": item["english"], "policy_version": policy.POLICY_VERSION,
+                "started_at": datetime.now(timezone.utc).isoformat(), **reused}
+    if prefetched is None:
+        if typed is None:
+            typed = policy.classify_words([item["english"]], generator)[0]
+        prefetched = fetch_item(item, out_dir, typed=typed, search=search, download=download, normalize=normalize)
+    return score_item(prefetched, scorer)
+
+
+def fetch_item(item: dict, out_dir: Path, *, typed: policy.TypedQuery, search=None, download=None, normalize=None) -> dict:
+    """Search and download candidates for one classified item (network only, no model)."""
     import imagecollector as image
     search = search or image.search_images
     download = download or image.download_candidate_image
     normalize = normalize or image.normalize_image_to_jpeg
-    result = {"item_id": item["item_id"], "english": item["english"], "policy_version": policy.POLICY_VERSION,
+    result = {"item_id": item["item_id"], "english": item["english"], "target_sense": item.get("target_sense"),
+              "policy_version": policy.POLICY_VERSION,
               "started_at": datetime.now(timezone.utc).isoformat()}
-    reused = reuse_approved(item, approved or {})
-    if reused:
-        return {**result, **reused}
-    if typed is None:
-        typed = policy.classify_words([item["english"]], generator)[0]
-    result.update(word_type=typed.word_type, route=typed.route, query=typed.query)
+    result.update(word_type=typed.word_type, route=typed.route,
+                  query=policy.search_query(typed, bool(item.get("target_sense"))), qwen_query=typed.query)
     if typed.route == "CURATE":
         return {**result, "status": "NEEDS_CURATION", "review_status": "needs_review", "candidates": []}
     try:
-        batch = search(typed.query, page_size=SEARCH_SETTINGS["page_size"], timeout=SEARCH_SETTINGS["timeout"],
+        batch = search(result["query"], page_size=SEARCH_SETTINGS["page_size"], timeout=SEARCH_SETTINGS["timeout"],
                        retries=SEARCH_SETTINGS["retries"], retry_delay=SEARCH_SETTINGS["retry_delay"])
     except Exception as error:  # search failure is recorded, never turned into an image
         return {**result, "status": "SEARCH_FAILED", "error": f"{type(error).__name__}: {error}",
                 "review_status": "needs_review", "candidates": []}
     folder = Path(out_dir) / item["item_id"]
     folder.mkdir(parents=True, exist_ok=True)
-    candidates = []
-    for rank, source in enumerate(batch.candidates[:SEARCH_SETTINGS["page_size"]], 1):
+    def fetch_candidate(entry):
+        rank, source = entry
         raw, jpeg = folder / f"{rank:02d}.img", folder / f"{rank:02d}.jpg"
         c = {"candidate_id": f"{item['item_id']}-{rank:02d}", "retrieval_rank": rank,
              "image_url": source.get("image_url"), "source_page_url": source.get("source_page_url"),
@@ -86,14 +103,33 @@ def process_item(item: dict, out_dir: Path, *, typed: policy.TypedQuery | None =
             c["error"] = f"{type(error).__name__}: {error}"
             raw.unlink(missing_ok=True)
             jpeg.unlink(missing_ok=True)
-        candidates.append(c)
+        return c
+    with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as executor:
+        candidates = list(executor.map(fetch_candidate, enumerate(batch.candidates[:SEARCH_SETTINGS["page_size"]], 1)))
+    return {**result, "_fetched": True, "candidates": candidates, "raw_result_count": batch.raw_count}
+
+
+def score_item(fetched: dict, scorer=None) -> dict:
+    """Score downloaded candidates once and build the proposal; terminal fetch results pass through."""
+    if not fetched.get("_fetched"):
+        return fetched
+    result = {key: value for key, value in fetched.items() if key != "_fetched"}
+    candidates = result["candidates"]
     usable = [c for c in candidates if c["status"] == "DOWNLOADED" and not c["rejection"]]
     if usable and scorer is not None:
-        for c, score in zip(usable, scorer.score_batch(typed.query, [Path(c["raw_path"]) for c in usable]), strict=True):
-            c["score"] = float(score.score)
-    proposal = policy.propose(candidates)
-    return {**result, **proposal, "candidates": candidates, "raw_result_count": batch.raw_count,
-            "finished_at": datetime.now(timezone.utc).isoformat()}
+        prompt = policy.selection_prompt(result["english"], result.get("target_sense"))
+        result["selection_prompt"] = prompt
+        text = policy.TEXT_PROMPT.format(word=result["english"])
+        matrix = scorer.score_matrix([prompt, *policy.SELECTION_NOISE_PROMPTS, text],
+                                     [Path(c["raw_path"]) for c in usable])
+        for index, c in enumerate(usable):
+            c["selection_logit"] = float(matrix[0][index])
+            c["noise_logit"] = max(float(row[index]) for row in matrix[1:-1])
+            c["text_logit"] = float(matrix[-1][index])
+            text_penalty = policy.TEXT_WEIGHT * max(0.0, c["text_logit"] - c["selection_logit"] + policy.TEXT_MARGIN)
+            c["score"] = c["selection_logit"] - policy.NOISE_WEIGHT * c["noise_logit"] - text_penalty
+    proposal = policy.propose(candidates, min_score=policy.MIN_SELECTION_SCORE)
+    return {**result, **proposal, "candidates": candidates, "finished_at": datetime.now(timezone.utc).isoformat()}
 
 
 def run(items: list[dict], out_dir: Path) -> list[dict]:

@@ -73,7 +73,8 @@ class SiglipImageScorer:
                 "CUDA was requested, but this Python environment cannot use CUDA. "
                 "Install a CUDA-enabled PyTorch build before using --siglip-device cuda."
             )
-        self.dtype = self._resolve_dtype(dtype)
+        self.mode = "hybrid" if self.device == "cuda" and dtype == "auto" else "full"
+        self.dtype = torch.float32 if self.mode == "hybrid" else self._resolve_dtype(dtype)
         self.model_path = resolve_local_model_path(model_name_or_path)
         self.processor = AutoProcessor.from_pretrained(self.model_path, local_files_only=True)
         self.model = AutoModel.from_pretrained(
@@ -81,7 +82,10 @@ class SiglipImageScorer:
             local_files_only=True,
             dtype=self.dtype,
         )
-        self.model.to(self.device)
+        if self.mode == "hybrid":
+            self.model.vision_model.to("cuda")
+        else:
+            self.model.to(self.device)
         self.model.eval()
 
     def _resolve_dtype(self, dtype: str):
@@ -99,8 +103,15 @@ class SiglipImageScorer:
         return self.score_batch(text, [image_path])[0].score
 
     def score_batch(self, text: str, image_paths: list[Path]) -> list[ScoreResult]:
-        if not image_paths:
+        scores = self.score_matrix([text], image_paths)[0] if image_paths else []
+        return [ScoreResult(image_path=image_path, score=float(score))
+                for image_path, score in zip(image_paths, scores)]
+
+    def score_matrix(self, texts: list[str], image_paths: list[Path]) -> list[list[float]]:
+        if not texts:
             return []
+        if not image_paths:
+            return [[] for _ in texts]
 
         images = []
         for image_path in image_paths:
@@ -111,21 +122,25 @@ class SiglipImageScorer:
                 raise ImageScoringError(f"cannot open image for scoring: {image_path}") from error
 
         inputs = self.processor(
-            text=[text],
+            text=texts,
             images=images,
             padding="max_length",
             return_tensors="pt",
         )
-        inputs = {
-            name: value.to(self.device) if hasattr(value, "to") else value
-            for name, value in inputs.items()
-        }
+        if self.mode == "hybrid":
+            with self.torch.no_grad():
+                img = self.model.vision_model(pixel_values=inputs["pixel_values"].cuda()).pooler_output.float().cpu()
+                txt = self.model.text_model(input_ids=inputs["input_ids"]).pooler_output.float()
+                img = self.torch.nn.functional.normalize(img, dim=-1)
+                txt = self.torch.nn.functional.normalize(txt, dim=-1)
+                scores = (txt @ img.T * self.model.logit_scale.exp() + self.model.logit_bias).tolist()
+        else:
+            inputs = {
+                name: value.to(self.device) if hasattr(value, "to") else value
+                for name, value in inputs.items()
+            }
+            with self.torch.no_grad():
+                output = self.model(**inputs)
+                scores = output.logits_per_text.detach().cpu().tolist()
 
-        with self.torch.no_grad():
-            output = self.model(**inputs)
-            scores = output.logits_per_text[0].detach().cpu().tolist()
-
-        return [
-            ScoreResult(image_path=image_path, score=float(score))
-            for image_path, score in zip(image_paths, scores)
-        ]
+        return [[float(score) for score in row] for row in scores]

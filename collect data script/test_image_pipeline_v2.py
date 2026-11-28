@@ -2,9 +2,11 @@
 import json
 import shutil
 import tempfile
+from threading import Event
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -31,16 +33,65 @@ class FakeGenerator:
 
 
 class PolicyTests(unittest.TestCase):
+    def test_selection_prompt_and_confidence_gate(self):
+        self.assertEqual(policy.selection_prompt("bank", " river edge "), "a photo of a bank, river edge")
+        self.assertEqual(policy.selection_prompt("bank", " "), "a photo of a bank")
+        candidates = [{"candidate_id": "low", "score": -6., "rejection": None},
+                      {"candidate_id": "best", "score": -5.1, "rejection": None}]
+        rejected = policy.propose(candidates, min_score=-5.)
+        self.assertEqual((rejected["status"], rejected["reason"], rejected["proposed_candidate_id"],
+                          rejected["alternatives"]), ("NO_SUITABLE_IMAGE", "LOW_CONFIDENCE", None, ["best", "low"]))
+        self.assertEqual(policy.propose(candidates, min_score=-5.1)["proposed_candidate_id"], "best")
+
+    def test_hints_survive_copied_example_retry(self):
+        gen = FakeGenerator({"thunder": ["ABSTRACT | family on beach vacation illustration",
+                                         "ABSTRACT | storm with lightning illustration"]})
+        calls = []
+
+        def raw(generator, words, correction, hints=None):
+            calls.append((words, correction, hints))
+            return gen.raw(generator, words, correction)
+
+        result = policy.classify_words(["thunder"], gen, raw_fn=raw,
+                                       hints=[{"meaning": "storm sound", "japanese": "雷", "vietnamese": "sấm"}])
+        self.assertEqual(result[0].query, "storm with lightning illustration")
+        self.assertEqual(calls[0][2], calls[1][2])
+        self.assertIn("copies a prompt example", calls[1][1])
+
+    def test_hint_lines_in_qwen_user_message(self):
+        messages = []
+
+        class Tokenizer:
+            pad_token_id = 0
+            eos_token_id = 1
+
+            def apply_chat_template(self, rows, **kwargs):
+                messages.append(rows[1]["content"])
+                return "prompt"
+
+            def __call__(self, texts, **kwargs):
+                import torch
+                return {"input_ids": torch.tensor([[1]])}
+
+            def decode(self, tokens, **kwargs):
+                return "CONCRETE | bank place"
+
+        import torch
+        gen = SimpleNamespace(tokenizer=Tokenizer(), _input_device=lambda: "cpu", torch=torch,
+                              model=SimpleNamespace(generation_config=SimpleNamespace(eos_token_id=1),
+                                                    generate=lambda **kwargs: torch.tensor([[1, 1]])))
+        policy.generate_typed_raw(gen, ["bank"], "retry", hints=[{"meaning": "river edge", "japanese": "岸", "vietnamese": None}])
+        self.assertEqual(messages, ["Input: bank\nMeaning: river edge\nJapanese: 岸\n\nretry"])
+
     def test_routes_and_query_styles(self):
         cases = {
-            "CONCRETE | pear fruit": ("PHOTO", "pear fruit"),
-            "ACTION | person cooking food": ("ICON", "person cooking food icon"),
-            "STATE | tired person yawning icon": ("ICON", "tired person yawning icon"),
-            "TIME | night sky moon icon": ("SCENE", "night sky moon illustration"),
-            "ABSTRACT | person bright idea illustration": ("SCENE", "person bright idea illustration"),
+            "CONCRETE | pear fruit": ("pear", "PHOTO", "pear fruit"),
+            "ACTION | person cooking food": ("cook", "ICON", "person cooking food icon"),
+            "STATE | tired person yawning icon": ("tired", "ICON", "tired person yawning icon"),
+            "TIME | night sky moon icon": ("night", "SCENE", "night sky moon illustration"),
+            "ABSTRACT | person bright idea illustration": ("idea", "SCENE", "person bright idea illustration"),
         }
-        for raw, (route, query) in cases.items():
-            word = raw.split("|")[1].split()[0]
+        for raw, (word, route, query) in cases.items():
             with self.subTest(raw=raw):
                 typed = policy.parse_typed_output(word, raw)
                 self.assertEqual((typed.route, typed.query), (route, query))
@@ -114,6 +165,49 @@ class PolicyTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_photo_search_query_and_qwen_provenance(self):
+        typed = policy.TypedQuery("bucket", "CONCRETE", "PHOTO", "bucket container")
+        self.assertEqual(policy.search_query(typed, False), "bucket")
+        self.assertEqual(policy.search_query(typed, True), "bucket container")
+        for sense, expected in ((None, "bucket"), ("water vessel", "bucket container")):
+            queries = []
+            item = {**self.item, "english": "bucket", "target_sense": sense}
+            result = pipeline.fetch_item(item, self.tmp, typed=typed,
+                                         search=lambda query, **kw: queries.append(query) or SimpleNamespace(candidates=[], raw_count=0))
+            self.assertEqual((queries, result["query"], result["qwen_query"]),
+                             ([expected], expected, "bucket container"))
+
+    def test_text_penalty_demotes_candidate_that_reads_as_the_printed_word(self):
+        fetched = {"_fetched": True, "english": "throw", "target_sense": None, "query": "throw",
+                   "candidates": [{"candidate_id": "badge", "status": "DOWNLOADED", "rejection": None, "raw_path": "a", "score": None},
+                                  {"candidate_id": "picture", "status": "DOWNLOADED", "rejection": None, "raw_path": "b", "score": None}]}
+        # selection, five noise rows, then the printed-word row: the badge matches its printed word better than the picture.
+        matrix = [[2., 1.], *[[0., 0.]] * 5, [2.5, -6.]]
+        result = pipeline.score_item(fetched, SimpleNamespace(score_matrix=lambda texts, paths: matrix))
+        self.assertEqual(result["proposed_candidate_id"], "picture")
+        self.assertEqual([(c["text_logit"], c["score"]) for c in result["candidates"]], [(2.5, 0.5), (-6., 1.)])
+
+    def test_v12_noise_adjustment_changes_choice_and_rejects_low_confidence(self):
+        fetched = {"_fetched": True, "english": "bucket", "target_sense": "water vessel", "query": "bucket container",
+                   "candidates": [{"candidate_id": "query-winner", "status": "DOWNLOADED", "rejection": None,
+                                   "raw_path": "a", "score": None},
+                                  {"candidate_id": "selection-winner", "status": "DOWNLOADED", "rejection": None,
+                                   "raw_path": "b", "score": None}]}
+        def matrix(texts, paths):
+            self.assertEqual(texts[0], "a photo of a bucket, water vessel")
+            self.assertEqual(len(texts), 7)
+            self.assertEqual(texts[-1], 'the word "bucket" written in big letters')
+            self.assertEqual(paths, [Path("a"), Path("b")])
+            return [[10., 8.], [12., 0.], [0., 0.], [0., 0.], [0., 0.], [0., 0.], [0., 0.]]
+        result = pipeline.score_item(fetched, SimpleNamespace(score_matrix=matrix))
+        self.assertEqual(result["proposed_candidate_id"], "selection-winner")
+        self.assertEqual([(c["selection_logit"], c["noise_logit"], c["score"]) for c in result["candidates"]],
+                         [(10., 12., 4.), (8., 0., 8.)])
+        low = pipeline.score_item({**fetched, "candidates": [{**fetched["candidates"][0], "score": None}]},
+                                  SimpleNamespace(score_matrix=lambda texts, paths: [[-6.]] + [[0.]] * 6))
+        self.assertEqual((low["status"], low["reason"], low["alternatives"]),
+                         ("NO_SUITABLE_IMAGE", "LOW_CONFIDENCE", ["query-winner"]))
+
     def setUp(self):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.item = {"item_id": "item-1", "english": "cook", "japanese": "りょうりする", "vietnamese": "nấu ăn"}
@@ -131,7 +225,7 @@ class RunnerTests(unittest.TestCase):
         typed = policy.TypedQuery("cook", "ACTION", "ICON", "person cooking food icon")
         batch = SimpleNamespace(raw_count=3, candidates=[{"image_url": u, "source_page_url": "p", "title": u} for u in ("u1", "u2", "u3")])
         searched = []
-        scorer = SimpleNamespace(score_batch=lambda q, paths: [SimpleNamespace(score=float(i)) for i, _ in enumerate(paths)])
+        scorer = SimpleNamespace(score_matrix=lambda texts, paths: [[float(i) for i, _ in enumerate(paths)]] + [[0.] * len(paths) for _ in texts[1:]])
         import imagecollector
         result = pipeline.process_item(self.item, self.tmp, typed=typed, scorer=scorer, approved={},
                                        search=lambda q, **kw: searched.append((q, kw)) or batch,
@@ -143,6 +237,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result["proposed_candidate_id"], "item-1-03")
         self.assertEqual(result["review_status"], "needs_review")
 
+    def test_prefetched_result_scores_like_inline_fetch(self):
+        typed = policy.TypedQuery("cook", "ACTION", "ICON", "person cooking food icon")
+        batch = SimpleNamespace(raw_count=3, candidates=[{"image_url": u, "source_page_url": "p", "title": u} for u in ("u1", "u2", "u3")])
+        scorer = SimpleNamespace(score_matrix=lambda texts, paths: [[float(i) for i, _ in enumerate(paths)]] + [[0.] * len(paths) for _ in texts[1:]])
+        import imagecollector
+        deps = dict(search=lambda q, **kw: batch, download=self.fake_download, normalize=imagecollector.normalize_image_to_jpeg)
+        inline = pipeline.process_item(self.item, self.tmp, typed=typed, scorer=scorer, approved={}, **deps)
+        fetched = pipeline.fetch_item(self.item, self.tmp, typed=typed, **deps)
+        prefetched = pipeline.process_item(self.item, self.tmp, typed=typed, scorer=scorer, approved={}, prefetched=fetched)
+        strip = lambda r: {k: v for k, v in r.items() if k not in {"started_at", "finished_at"}}
+        self.assertEqual(strip(prefetched), strip(inline))
+        self.assertNotIn("_fetched", prefetched)
+
     def test_connector_and_search_failure_never_produce_images(self):
         curated = pipeline.process_item(self.item, self.tmp, typed=policy.TypedQuery("cook", "CONNECTOR", "CURATE", None), approved={})
         self.assertEqual((curated["status"], curated["candidates"]), ("NEEDS_CURATION", []))
@@ -152,6 +259,42 @@ class RunnerTests(unittest.TestCase):
         failed = pipeline.process_item(self.item, self.tmp, typed=policy.TypedQuery("cook", "ACTION", "ICON", "x icon"),
                                        approved={}, search=boom)
         self.assertEqual(failed["status"], "SEARCH_FAILED")
+
+    def test_downloads_finish_out_of_order_but_candidates_keep_rank(self):
+        third_done = Event()
+        calls = []
+        scored = []
+        batch = SimpleNamespace(raw_count=3, candidates=[{"image_url": f"u{i}"} for i in range(1, 4)])
+
+        def download(url, destination, **settings):
+            calls.append((url, settings))
+            if url == "u1":
+                self.assertTrue(third_done.wait(2))
+            if url == "u2":
+                raise ValueError("bad download")
+            destination.write_bytes(url.encode())
+            if url == "u3":
+                third_done.set()
+
+        def normalize(raw, jpeg):
+            jpeg.write_bytes(raw.read_bytes())
+
+        def score_matrix(texts, paths):
+            scored.extend(paths)
+            return [[float(i) for i in range(len(paths))]] + [[0.] * len(paths) for _ in texts[1:]]
+
+        with patch.object(policy, "technical_rejection", return_value=None):
+            result = pipeline.process_item(self.item, self.tmp,
+                typed=policy.TypedQuery("cook", "ACTION", "ICON", "icon"), approved={},
+                search=lambda *args, **kwargs: batch, download=download, normalize=normalize,
+                scorer=SimpleNamespace(score_matrix=score_matrix))
+        candidates = result["candidates"]
+        self.assertEqual([c["retrieval_rank"] for c in candidates], [1, 2, 3])
+        self.assertEqual([c["status"] for c in candidates], ["DOWNLOADED", "DOWNLOAD_FAILED", "DOWNLOADED"])
+        self.assertEqual(candidates[1]["error"], "ValueError: bad download")
+        self.assertEqual(sorted(url for url, _ in calls), ["u1", "u2", "u3"])
+        self.assertTrue(all(settings == pipeline.DOWNLOAD_SETTINGS for _, settings in calls))
+        self.assertEqual([path.name for path in scored], ["01.img", "03.img"])
 
     def test_approved_registry_reuse_carries_restriction(self):
         registry = json.loads((ROOT / "data/vocabulary/approved_images_v1.json").read_text(encoding="utf-8"))

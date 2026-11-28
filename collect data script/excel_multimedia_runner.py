@@ -6,27 +6,38 @@ Resume: python "collect data script/excel_multimedia_runner.py" words.xlsx --res
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import math
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import uuid
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from audiocollector import AUDIO_SOURCE, AUDIO_VOICE, synthesize_gtts_mp3, validate_audio
 from collector_common import PROJECT_ROOT
 from content_pack_builder import build_pack, source_pack, validate_pack
 from excel_vocabulary_importer import accept, validate
+import image_pipeline_v2
 from image_pipeline_v2 import load_approved, process_item, sha256 as file_hash
 from import_pipeline_adapter import build_manifest, check_import
+from promote_reviewed_pack import auto_promote, auto_ready_item
 import visual_query_policy as policy
 from visual_query_policy import lookup_key
 
 OUTPUT_ROOT = PROJECT_ROOT / "reports" / "EXCEL_FULL_PIPELINE_FINAL"
+PARTIAL_READY_MIN = 5
+
+
+def language_modes():
+    return {"language_modes": {"ENGLISH_TO_VIETNAMESE": {"source": "english", "translation": "vietnamese", "audio": "audio_english"},
+                               "JAPANESE_TO_VIETNAMESE": {"source": "japanese", "translation": "vietnamese", "audio": "audio_japanese"}}}
 
 
 def historical_no_suitable() -> set[str]:
@@ -88,33 +99,78 @@ def selected_image_candidate(result: dict, root: Path, item_id: str) -> dict | N
     return chosen
 
 
-def classify_import_word(word: str, generator):
-    """Keep the frozen classifier, with a bounded workaround for multiword concrete terms."""
+def import_hint(row: dict) -> dict | None:
+    """The workbook's target_sense, given to Qwen to pick the intended sense (D-067).
+
+    Japanese/Vietnamese translations are not passed: offline on 78 words they doubled Qwen failures (3 -> 6)
+    and pushed queries toward generic "finger/hand ..." icons (14 -> 23), while the meaning alone changed no
+    word for the worse.
+    """
+    return {"meaning": row["target_sense"]} if row.get("target_sense") else None
+
+
+def classify_import_word(word: str, generator, hint: dict | None = None):
+    """Classify with the workbook hint; a word Qwen cannot classify falls back to a photo query.
+
+    The fallback searches the word plus its meaning (or "photo"); the SigLIP minimum score still rejects a
+    poor result, so a fallback never forces a wrong image (D-067). Live run: dive, match and knit failed in Qwen.
+    """
     from query_generator import QueryGenerationError
     try:
-        return policy.classify_words([word], generator)[0], None
-    except QueryGenerationError as exc:
-        if " " not in word or "concrete query must name the word" not in str(exc):
+        return policy.classify_words([word], generator, hints=[hint] if hint else None)[0], None
+    except QueryGenerationError:
+        words = re.sub(r"[^a-z]+", " ", word.lower()).split()
+        if not words:
             raise
-        return policy.TypedQuery(word, "CONCRETE", "PHOTO", policy.normalize_query(f"{word} photo")), "MULTIWORD_PHOTO_FALLBACK"
+        meaning = re.sub(r"[^a-z]+", " ", ((hint or {}).get("meaning") or "").lower()).split()
+        query = policy.normalize_query(" ".join(list(dict.fromkeys([*words, *(meaning or ["photo"])]))[:12]))  # the query contract rejects repeated words
+        return policy.TypedQuery(word, "CONCRETE", "PHOTO", query), ("MULTIWORD_PHOTO_FALLBACK" if len(words) > 1 else "WORD_PHOTO_FALLBACK")
 
 
-def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, approved: dict, manifest_path: Path):
-    """Classify once with Qwen, then persist each frozen-pipeline search/rank result."""
+def classify_import_words(words: list[str], generator):
+    """Opt-in batch classifier; retry only entries rejected by the frozen policy."""
+    from query_generator import QueryGenerationError
+    try:
+        return [(typed, None) for typed in policy.classify_words(words, generator)]
+    except QueryGenerationError:
+        return [classify_import_word(word, generator) for word in words]
+
+
+def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, approved: dict, manifest_path: Path, on_complete=None):
+    """Classify once with Qwen, then persist each frozen-pipeline search/rank result.
+
+    Search and downloads for a classified word run on one background thread while Qwen classifies the
+    next word (same requests, one item at a time); SigLIP loads only after Qwen is closed.
+    """
     from query_generator import QwenQueryGenerator
     from image_scorer import SiglipImageScorer
-    typed, failures, fallbacks = {}, {}, {}
+    typed, failures, fallbacks, fetches = {}, {}, {}, {}
+    approved_rows = {row["item_id"] for row in rows if image_pipeline_v2.reuse_approved(row, approved)}
+    fetch_pool = ThreadPoolExecutor(max_workers=1)
     generator = QwenQueryGenerator(batch_size=2)
     try:
-        for row in rows:
-            try:
-                typed[row["item_id"]], fallbacks[row["item_id"]] = classify_import_word(row["english"], generator)
-            except Exception as exc:
-                failures[row["item_id"]] = f"{type(exc).__name__}: {exc}"
+        try:
+            for row in rows:
+                try:
+                    typed[row["item_id"]], fallbacks[row["item_id"]] = classify_import_word(row["english"], generator, import_hint(row))
+                except Exception as exc:
+                    failures[row["item_id"]] = f"{type(exc).__name__}: {exc}"
+                    continue
+                if row["item_id"] not in approved_rows:
+                    fetches[row["item_id"]] = fetch_pool.submit(image_pipeline_v2.fetch_item, row, candidate_dir,
+                                                                typed=typed[row["item_id"]])
+        finally:
+            generator.close()
+        process_scored(rows, candidate_dir, images, approved, manifest_path, on_complete, typed, failures, fallbacks, fetches,
+                       SiglipImageScorer)
     finally:
-        generator.close()
+        fetch_pool.shutdown(wait=True, cancel_futures=True)
+
+
+def process_scored(rows, candidate_dir, images, approved, manifest_path, on_complete, typed, failures, fallbacks, fetches,
+                   scorer_class):
     try:
-        scorer = SiglipImageScorer() if any(t.route != "CURATE" for t in typed.values()) else None
+        scorer = scorer_class() if any(t.route != "CURATE" for t in typed.values()) else None
         scorer_error = None
     except Exception as exc:
         scorer, scorer_error = None, f"{type(exc).__name__}: {exc}"
@@ -125,7 +181,9 @@ def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, appr
                       "error": failures.get(item_id) or scorer_error, "candidates": []}
         else:
             try:
-                result = process_item(row, candidate_dir, typed=typed[item_id], scorer=scorer, approved=approved)
+                prefetched = fetches[item_id].result() if item_id in fetches else None
+                result = process_item(row, candidate_dir, typed=typed[item_id], scorer=scorer, approved=approved,
+                                      prefetched=prefetched)
                 if fallbacks[item_id]:
                     result["query_fallback"] = fallbacks[item_id]
             except Exception as exc:
@@ -134,6 +192,8 @@ def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, appr
         images[item_id] = result
         save_json(candidate_dir / "results.json", [images[r["item_id"]] for r in rows if r["item_id"] in images])
         save_json(manifest_path, list(images.values()))
+        if on_complete:
+            on_complete(row)
 
 
 def japanese_cache() -> dict[str, Path]:
@@ -265,32 +325,39 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
         for result in load(results_path):
             images.setdefault(result["item_id"], result)
         save_json(run_dir / "image_selection_manifest.json", list(images.values()))
-    novel = [row for row in imported["rows"] if row["item_id"] not in images
-             and lookup_key(row["english"], row["japanese"], row["vietnamese"]) not in approved
-             and lookup_key(row["english"], row["japanese"], row["vietnamese"]) not in no_suitable]
-    if novel:
-        process_new_images(novel, candidate_dir, images, approved, run_dir / "image_selection_manifest.json")
-    pending_image = [row for row in imported["rows"] if row["item_id"] not in images]
-    for row in pending_image:
-        try:
-            key = lookup_key(row["english"], row["japanese"], row["vietnamese"])
-            entry = approved.get(key)
-            if key in no_suitable:
-                result = {"item_id": row["item_id"], "english": row["english"],
-                          "status": "NO_SUITABLE_IMAGE", "decision_source": "A003_OWNER_DECISIONS",
-                          "review_status": "pending", "candidates": []}
-            elif entry:
-                result = process_item(row, run_dir / "image_candidates", approved=approved)
-                result.update(query_strategy=entry["query_strategy"], search_query=entry["search_query"],
-                              owner_decision_source=entry["owner_decision_source"])
-            else:
-                result = process_item(row, candidate_dir, approved=approved)
-        except Exception as exc:
-            result = {"item_id": row["item_id"], "status": "SEARCH_FAILED", "error": str(exc)}
-        images[row["item_id"]] = result
-        save_json(run_dir / "image_selection_manifest.json", list(images.values()))
-    for item in manifest["items"]:
+    finished = set()
+    partial_output = run_dir / "content_pack_partial"
+    partial_attempted = [partial_output.exists()]
+    # A container killed mid-build can leave content_pack.json without validated assets, so re-validate on resume.
+    partial_valid = (partial_output / "content_pack.json").exists() and validate_pack(partial_output / "content_pack.json")["valid"]
+    live = {"partial_pack": "content_pack_partial/content_pack.json" if partial_valid else None,
+            "partial_ready": 0, "done_items": 0, "total_items": len(manifest["items"]), "final_pack": None}
+    save_json(run_dir / "live_status.json", live)
+    # TTS runs in the background (2 threads, same requests) while Qwen and image search work;
+    # finish_item waits only for its own item's audio.
+    audio_pool = ThreadPoolExecutor(max_workers=2)
+    audio_futures = {(item["item_id"], locale): audio_pool.submit(make_audio, item["item_id"], locale, item[field], run_dir,
+                                                                  ja_cache, force=force_audio)
+                     for item in manifest["items"] for locale, field in (("en", "english"), ("ja", "japanese"))}
+
+    def collect_audio(item):
         item_id = item["item_id"]
+        audio.setdefault(item_id, {})
+        for locale, field in (("en", "english"), ("ja", "japanese")):
+            future = audio_futures.pop((item_id, locale), None)
+            if future is None:
+                continue
+            try:
+                audio[item_id][locale] = future.result()
+            except Exception as exc:
+                audio[item_id][locale] = {"item_id": item_id, "locale": locale, "text": item[field],
+                                          "status": "FAILED", "reason": str(exc)}
+            save_json(run_dir / "audio_manifest.json", audio)
+
+    def finish_item(item):
+        item_id = item["item_id"]
+        collect_audio(item)
+        previous = copy.deepcopy({key: value for key, value in item.items() if key not in {"stages", "planned_paths"}})
         if item["status"] == "pending":
             item["status"] = "processing"
             manifest["pack_version"] += 1
@@ -321,14 +388,12 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
         item["stages"]["image_ranking"]["scores"] = [{"candidate_id": c["candidate_id"], "score": c.get("score"), "raw_sha256": c.get("raw_sha256")} for c in image_result.get("candidates", []) if c.get("score") is not None]
         audio.setdefault(item_id, {})
         for locale, field in (("en", "english"), ("ja", "japanese")):
-            try:
-                result = make_audio(item_id, locale, item[field], run_dir, ja_cache, force=force_audio)
-                audio[item_id][locale] = result
-                item["audio_english" if locale == "en" else "audio_japanese"] = put_asset(run_dir / result["path"], run_dir, "audio", AUDIO_SOURCE)
-            except Exception as exc:
-                audio[item_id][locale] = {"item_id": item_id, "locale": locale, "text": item[field], "status": "FAILED", "reason": str(exc)}
+            result = audio[item_id][locale]
+            if result["status"] != "FAILED":
+                item["audio_english" if locale == "en" else "audio_japanese"] = put_asset(
+                    run_dir / result["path"], run_dir, "audio", AUDIO_SOURCE)
+            else:
                 item.pop("audio_english" if locale == "en" else "audio_japanese", None)
-            save_json(run_dir / "audio_manifest.json", audio)
         item["audio"] = item.get("audio_japanese")
         item["extensions"] = {"dual_audio_v1": {locale: {"text": item[field], "locale": locale,
                 "sha256": item.get("audio_english" if locale == "en" else "audio_japanese", {}).get("sha256"),
@@ -339,10 +404,64 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
         item["technical_integrity"] = "pass" if item.get("image") and item.get("audio_english") and item.get("audio_japanese") else "fail"
         item["status"] = "needs_review" if item["technical_integrity"] == "pass" else "failed"
         item["errors"] = [] if item["status"] == "needs_review" else [{"stage": "image" if not item["image"] else "audio", "code": "NO_SUITABLE_IMAGE" if not item["image"] else "MISSING_AUDIO", "message": "Required media unavailable", "retryable": False}]
-        manifest["pack_version"] += 1
+        if previous != {key: value for key, value in item.items() if key not in {"stages", "planned_paths"}}:
+            manifest["pack_version"] += 1
         save_json(run_dir / "processing_manifest.json", manifest)
+        finished.add(item_id)
+        ready_items = [entry for entry in manifest["items"] if auto_ready_item(entry, run_dir)]
+        live["done_items"] = len(finished)
+        live["partial_ready"] = len(ready_items)
+        if len(manifest["items"]) >= PARTIAL_READY_MIN and len(ready_items) >= PARTIAL_READY_MIN and not partial_attempted[0]:
+            partial_attempted[0] = True
+            try:
+                partial_manifest = {**manifest, "items": ready_items}
+                partial_pack = source_pack(partial_manifest)
+                partial_pack["extensions"] = language_modes()
+                partial_source = run_dir / "partial_source_pack.json"
+                save_json(partial_source, partial_pack)
+                if partial_output.exists():
+                    if not validate_pack(partial_output / "content_pack.json")["valid"]:
+                        raise ValueError("Existing partial pack invalid")
+                else:
+                    auto_promote(partial_source, partial_output)
+                live["partial_pack"] = "content_pack_partial/content_pack.json"
+            except Exception as exc:
+                live["partial_error"] = f"{type(exc).__name__}: {exc}"
+                print(f"[PARTIAL] {live['partial_error']}", file=sys.stderr)
+        save_json(run_dir / "live_status.json", live)
+
+    novel = [row for row in imported["rows"] if row["item_id"] not in images
+             and lookup_key(row["english"], row["japanese"], row["vietnamese"]) not in approved
+             and lookup_key(row["english"], row["japanese"], row["vietnamese"]) not in no_suitable]
+    if novel:
+        process_new_images(novel, candidate_dir, images, approved, run_dir / "image_selection_manifest.json",
+                           on_complete=lambda row: finish_item(next(item for item in manifest["items"] if item["item_id"] == row["item_id"])))
+    pending_image = [row for row in imported["rows"] if row["item_id"] not in images]
+    for row in pending_image:
+        try:
+            key = lookup_key(row["english"], row["japanese"], row["vietnamese"])
+            entry = approved.get(key)
+            if key in no_suitable:
+                result = {"item_id": row["item_id"], "english": row["english"],
+                          "status": "NO_SUITABLE_IMAGE", "decision_source": "A003_OWNER_DECISIONS",
+                          "review_status": "pending", "candidates": []}
+            elif entry:
+                result = process_item(row, run_dir / "image_candidates", approved=approved)
+                result.update(query_strategy=entry["query_strategy"], search_query=entry["search_query"],
+                              owner_decision_source=entry["owner_decision_source"])
+            else:
+                result = process_item(row, candidate_dir, approved=approved)
+        except Exception as exc:
+            result = {"item_id": row["item_id"], "status": "SEARCH_FAILED", "error": str(exc)}
+        images[row["item_id"]] = result
+        save_json(run_dir / "image_selection_manifest.json", list(images.values()))
+        finish_item(next(item for item in manifest["items"] if item["item_id"] == row["item_id"]))
+    for item in manifest["items"]:
+        if item["item_id"] not in finished:
+            finish_item(item)
+    audio_pool.shutdown(wait=True)
     pack = source_pack(manifest, run_dir / "import_manifest.json")
-    pack["extensions"] = {"language_modes": {"ENGLISH_TO_VIETNAMESE": {"source": "english", "translation": "vietnamese", "audio": "audio_english"}, "JAPANESE_TO_VIETNAMESE": {"source": "japanese", "translation": "vietnamese", "audio": "audio_japanese"}}}
+    pack["extensions"] = language_modes()
     pack_report = validate_pack(pack, run_dir)
     save_json(run_dir / "quality_report.json", pack_report)
     if not pack_report["valid"]:
@@ -354,7 +473,17 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
             destination = run_dir / f"content_pack_v{manifest['pack_version']}"
     if not destination.exists():
         build_pack(pack, destination, run_dir / "import_manifest.json", run_dir)
-    gallery(pack, run_dir, destination.name, images)
+    ready_destination = run_dir / "content_pack_ready"
+    source_sha = hashlib.sha256((destination / "content_pack.json").read_bytes()).hexdigest()
+    if ready_destination.exists():
+        report_path = ready_destination / "promotion_report.json"
+        if not report_path.exists() or load(report_path).get("source_manifest_sha256") != source_sha:
+            ready_destination = run_dir / f"content_pack_ready_v{pack['pack_version']}"
+    if not ready_destination.exists():
+        auto_promote(destination / "content_pack.json", ready_destination)
+    gallery(pack, run_dir, ready_destination.name, images)
+    live["final_pack"] = f"{ready_destination.name}/content_pack.json"
+    save_json(run_dir / "live_status.json", live)
     counts = {locale: dict(Counter(entry[locale]["status"] for entry in audio.values())) for locale in ("en", "ja")}
     image_counts = Counter(x["status"] for x in images.values())
     strategies = Counter(x.get("query_strategy") or x.get("route") or "UNKNOWN" for x in images.values())
@@ -365,7 +494,7 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
                "no_suitable_image": sum(not item["image"] for item in pack["items"]),
                "audio": counts, "valid_audio_assets": sum(bool(item.get(k)) for item in pack["items"] for k in ("audio_english", "audio_japanese")),
                "automatic_repairs": 0, "semantic_warnings": [item["item_id"] for item in pack["items"] if item["target_sense"]],
-               "pack_valid": pack_report["valid"], "active_content_pack": destination.name, "run_dir": str(run_dir)}
+               "pack_valid": pack_report["valid"], "active_content_pack": ready_destination.name, "run_dir": str(run_dir)}
     save_json(run_dir / "execution_report.json", summary)
     (run_dir / "quality_report.md").write_text("# Technical quality\n\n" + json.dumps(pack_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (run_dir / "execution_report.md").write_text("# Execution\n\n" + json.dumps(summary, ensure_ascii=False, indent=2) + "\n\nSpeech content and pronunciation remain unverified.\n", encoding="utf-8")

@@ -43,10 +43,10 @@ Open [http://127.0.0.1:8767/final_review_gallery.html](http://127.0.0.1:8767/fin
 |---|---|---|
 | `INPUT_DIR` (default `./tests/fixtures/b001`) | `/input` | Read-only Excel files |
 | `OUTPUT_DIR` (default `./docker-output`) | `/app/reports/EXCEL_FULL_PIPELINE_FINAL` | Persistent private runs and logs |
-| `MODEL_CACHE_DIR` (default `./docker-model-cache`) | `/root/.cache/huggingface` | Persistent Qwen and SigLIP model downloads |
+| Docker volume `MODEL_CACHE_VOLUME` (default `wo_hf`) | `/root/.cache/huggingface` | Persistent Qwen and SigLIP model downloads. A named volume lives on Docker's Linux filesystem, so model loads are about 3x faster than from a Windows bind mount (G-009-PERF) |
 | `./data`, `./baseline`, `./reports`, `./tests/fixtures`, `./batch_inputs`, `./.github`, `./.git` | Same paths under `/app` | Read-only approved-image, historical audio/decision, test fixture, CI workflow and Git provenance inputs |
 
-`./reports` is mounted read-only with the writable output mounted at its child path. The canonical vocabulary, approved registry and historical media cannot be changed by the container. To reuse a compatible native Hugging Face cache, set `MODEL_CACHE_DIR` to its host directory before the run, for example `$env:MODEL_CACHE_DIR = 'D:/huggingface-cache'`. The image itself contains no model weights, `.env` files or credentials.
+`./reports` is mounted read-only with the writable output mounted at its child path. The canonical vocabulary, approved registry and historical media cannot be changed by the container. To seed the volume from an existing host cache, copy it in once, for example `docker run --rm -v wo_hf:/dst -v D:/huggingface-cache:/src:ro alpine cp -a /src/. /dst/`. Compose warns that `wo_hf` was not created by Compose when the volume was made this way; the warning is harmless. The image itself contains no model weights, `.env` files or credentials.
 
 The finalized provider/model choices are fixed in the existing pipeline. Optional `HF_ENDPOINT`, `HF_TOKEN`, `HF_HUB_OFFLINE`, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` pass through Compose for access to the configured Hugging Face endpoint and remote services. Leave `HF_HUB_OFFLINE=0` to download missing weights; the Docker entry point fills a missing SigLIP cache only for workbooks with new image work. Set offline mode to `1` only after the mounted cache contains both models. DDG image retrieval and gTTS English/Japanese require network access. Provider refusal, cache misses and model load errors are reported; no provider fallback is substituted.
 
@@ -71,3 +71,7 @@ docker compose run --rm pipeline /input/benchmark_reconstructed.xlsx
 ```
 
 The [verification report](../reports/DOCKER_001/verification_report.md) records the actual 15-word and 100-word outputs, generated versus reused counts, browser checks, test results, diagnostic runs and remaining limits.
+
+## Unity integration (G-009)
+
+Unity starts these same Docker Compose commands when an Excel import job starts. The image contains no models: the first real job fills the `wo_hf` Docker volume with Qwen3-1.7B and SigLIP2 (about 8 GB); later jobs reuse it. After changing `collect data script/`, run `docker compose build pipeline` because the image copies that directory at build time.
