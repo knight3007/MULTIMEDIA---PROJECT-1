@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using MP1.Content;
 using MP1.Core;
 using MP1.Dev;
+using MP1.Pipeline;
 using MP1.UI;
 using TMPro;
 using UnityEngine;
@@ -33,6 +34,8 @@ namespace MP1.Library
         [SerializeField] Button englishButton, japaneseButton, reviewButton, openButton, rescanButton, showAllButton, playEnglishButton, playJapaneseButton;
         [SerializeField] TMP_Text playHint;
         [SerializeField] TMP_InputField pathInput;
+        [SerializeField] Button importButton, activeJobButton, promoteButton;
+        [SerializeField] TMP_Text importStatus;
 
         public static readonly Color RowColor = new Color32(16, 40, 60, 255);
         public static readonly Color SelectedRowColor = new Color32(22, 98, 122, 255);
@@ -41,6 +44,8 @@ namespace MP1.Library
         public static bool ShowAll;
         /// <summary>Set by Main Menu "Chơi game": the library is the pack + language step before Meteor Defense.</summary>
         public static bool OpenedForPlay;
+        public static string SelectAfterRescan;
+        public static void InvalidateCache() => Cache = null;
         public static bool IsFixture(Entry e) => PackAudience.IsDeveloperFixture(e.Load.Pack, e.ManifestPath);
         /// <summary>Default view (D-035/D-036): only packs with gameplay-eligible items that are not developer fixtures.</summary>
         public static bool Usable(Entry e) => e.Report != null && e.Report.EligibleEnglish + e.Report.EligibleJapanese > 0 && !IsFixture(e);
@@ -65,6 +70,7 @@ namespace MP1.Library
             if (Directory.Exists(Path.Combine(buildProject, "ContentPackFixtures"))) roots.Add(Path.Combine(buildProject, "ContentPackFixtures"));
             if (RepoRoot is string repo)
                 foreach (var d in new[] { "reports", "docker-output", Path.Combine("tests", "fixtures", "b001") }) roots.Add(Path.Combine(repo, d));
+            if (PipelineServices.OutputRoot is string output && !roots.Exists(root => Path.GetFullPath(output).StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, System.StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFullPath(output), Path.GetFullPath(root), System.StringComparison.OrdinalIgnoreCase))) roots.Add(output);
             return roots;
         }
 
@@ -79,6 +85,9 @@ namespace MP1.Library
 
         void Start()
         {
+            importButton.onClick.AddListener(() => SceneNav.Load("ImportExcel"));
+            activeJobButton.onClick.AddListener(() => SceneNav.Load("PipelineJob"));
+            promoteButton.onClick.AddListener(() => { if (selected != null) { PackReviewController.ManifestPath = selected.ManifestPath; SceneNav.Load("PackReview"); } });
             englishButton.onClick.AddListener(() => OpenPreview(LearningMode.EnglishToVietnamese, false));
             japaneseButton.onClick.AddListener(() => OpenPreview(LearningMode.JapaneseToVietnamese, false));
             reviewButton.onClick.AddListener(() => OpenPreview(LearningMode.EnglishToVietnamese, true));
@@ -91,6 +100,18 @@ namespace MP1.Library
             dropHint.text = $"Thư mục pack của người dùng: <noparse>{Path.Combine(Application.persistentDataPath, "ContentPacks")}</noparse>";
             if (Cache == null) StartScan(); else ShowList();
             ShowDetail(selected);
+            CheckImport();
+        }
+
+        async void CheckImport()
+        {
+            importStatus.text = "Đang kiểm tra Docker…";
+            var env = await PipelineServices.Bridge().CheckEnvironment();
+            if (!this) return;
+            importButton.interactable = env.Ok;
+            importStatus.text = env.Ok ? "Docker sẵn sàng để nhập Excel." : env.Reason;
+            Debug.Log($"G009_ENV ok={env.Ok} reason={env.Reason}"); // build verification: which prerequisite is missing
+            activeJobButton.interactable = PipelineServices.Jobs().Active() != null;
         }
 
         void StartScan()
@@ -121,6 +142,12 @@ namespace MP1.Library
                 foreach (var e in Cache) Debug.Log($"G004_PERF pack={Short(e)} state={e.Load.State} items={e.Report?.Total ?? 0} ready={e.Report?.Ready ?? 0} en={e.Report?.EligibleEnglish ?? 0} ja={e.Report?.EligibleJapanese ?? 0} loadMs={e.LoadMs:F1}");
                 ShowList();
                 AutoSelect();
+                if (SelectAfterRescan != null)
+                {
+                    var target = Cache.Find(c => string.Equals(c.ManifestPath, SelectAfterRescan, System.StringComparison.OrdinalIgnoreCase));
+                    if (target != null) Select(target);
+                    SelectAfterRescan = null;
+                }
             }
             if (opening != null && opening.IsCompleted)
             {
@@ -231,6 +258,9 @@ namespace MP1.Library
         void ShowDetail(Entry e)
         {
             bool has = e?.Report != null;
+            string output = PipelineServices.OutputRoot;
+            promoteButton.interactable = has && e.Report.Items.Exists(i => i.Item.Status == "needs_review" && i.Item.TechnicalIntegrity == "pass") && output != null &&
+                Path.GetFullPath(e.ManifestPath).StartsWith(Path.GetFullPath(output).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, System.StringComparison.OrdinalIgnoreCase);
             englishButton.interactable = has && e.Report.EligibleEnglish > 0;
             japaneseButton.interactable = has && e.Report.EligibleJapanese > 0;
             reviewButton.interactable = has;

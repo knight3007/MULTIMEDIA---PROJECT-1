@@ -60,7 +60,7 @@ namespace MP1.Library
         public void SwitchMode(LearningMode mode)
         {
             if (!LearningSession.HasSelection) return;
-            LearningSession.Select(LearningSession.Report, mode);
+            LearningSession.Select(LearningSession.Report, mode, LearningSession.IsPartial);
             Rebuild();
         }
 

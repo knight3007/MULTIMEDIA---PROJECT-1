@@ -22,14 +22,16 @@ namespace MP1.Content
         public static ContentPack Pack => Report?.Pack;
         public static LearningMode Mode { get; private set; }
         public static bool HasSelection => Report != null;
+        public static bool IsPartial { get; private set; }
         public static List<LearningItem> EligibleItems { get; } = new List<LearningItem>();
         /// <summary>Non-gameplay items shown only by the owner verification preview when requested.</summary>
         public static List<LearningItem> PreviewOnlyItems { get; } = new List<LearningItem>();
 
-        public static void Select(PackReport report, LearningMode mode)
+        public static void Select(PackReport report, LearningMode mode, bool isPartial = false)
         {
             Report = report;
             Mode = mode;
+            IsPartial = report != null && isPartial;
             EligibleItems.Clear();
             PreviewOnlyItems.Clear();
             if (report == null) return;
@@ -49,6 +51,7 @@ namespace MP1.Content
         public static void Clear()
         {
             Report = null;
+            IsPartial = false;
             EligibleItems.Clear();
             PreviewOnlyItems.Clear();
         }

@@ -33,6 +33,10 @@ namespace MP1.Content
             try
             {
                 if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return; // never follow links during scans
+                string folder = Path.GetFileName(dir);
+                if (folder.Equals("content_pack_partial", StringComparison.OrdinalIgnoreCase) ||
+                    (folder.Equals("content_pack", StringComparison.OrdinalIgnoreCase) &&
+                     File.Exists(Path.Combine(Path.GetDirectoryName(dir), "content_pack_ready", "content_pack.json")))) return;
                 foreach (var f in Directory.EnumerateFiles(dir, "content_pack*.json"))
                     if (IsManifestName(Path.GetFileName(f)) && seen.Add(f)) found.Add(f);
                 if (depth >= maxDepth) return;

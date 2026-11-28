@@ -135,7 +135,8 @@ namespace MP1.Tests
             Assert.AreEqual(1, G.SpeechesStarted, "first word playing, not interrupted");
             until = Time.realtimeSinceStartup + 5f;
             while (G.SpeechPending && Time.realtimeSinceStartup < until) yield return null;
-            Assert.AreEqual(2, G.SpeechesStarted, "word 2 was replaced; never more than one waiting");
+            Assert.AreEqual(1, G.SpeechReplaced, "word 2 was replaced; never more than one waiting");
+            Assert.AreEqual(2, G.SpeechesStarted + G.SpeechDropped, "word 3 either played or was dropped as stale (D-048)");
             var last = three[2].Item;
             if (G.LastSpoken.ItemId == last.ItemId)
                 Assert.AreSame(LearningSession.EligibleItems.Single(i => i.ItemId == last.ItemId).Audio, G.LastSpoken.Audio, "selected-language clip");

@@ -267,6 +267,25 @@ namespace MP1.Tests
     public class DiscoveryAndSessionTests
     {
         [Test]
+        public void DiscoveryHidesTransientAndSupersededRunPacks()
+        {
+            string run = Path.Combine(Path.GetTempPath(), "g009-discovery-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                foreach (string folder in new[] { "content_pack", "content_pack_partial", "content_pack_ready" })
+                {
+                    string dir = Path.Combine(run, folder);
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(Path.Combine(dir, "content_pack.json"), "{}");
+                }
+                var found = PackDiscovery.Find(new[] { run });
+                Assert.AreEqual(1, found.Count);
+                Assert.AreEqual(Path.Combine(run, "content_pack_ready", "content_pack.json"), found[0]);
+            }
+            finally { if (Directory.Exists(run)) Directory.Delete(run, true); }
+        }
+
+        [Test]
         public void FindsManifestsAndUserPaths()
         {
             using (var b = new TestPackBuilder())
@@ -297,6 +316,22 @@ namespace MP1.Tests
                 Assert.AreEqual(("りんご", "Quả táo", "item-00000001-aaaa-4aaa-8aaa-000000000001"), (li.SourceText, li.Meaning, li.ItemId));
                 Assert.AreEqual(rep.Pack.Items[0].JapaneseAudio, li.Audio);
                 Assert.IsFalse(LearningSession.PreviewOnlyItems[0].GameplayEligible);
+                LearningSession.Clear();
+            }
+        }
+
+        [Test]
+        public void PartialSessionUsesFiveItemsAndNormalSessionStillUsesTen()
+        {
+            using (var b = new TestPackBuilder())
+            {
+                for (int i = 0; i < 5; i++) b.AddItem("ready", "Word" + i, "Japanese" + i, "Meaning" + i);
+                var report = PackEligibility.Evaluate(ContentPackReader.Load(b.Write()).Pack);
+                LearningSession.Select(report, LearningMode.EnglishToVietnamese, true);
+                Assert.AreEqual(5, LearningSession.EligibleItems.Count);
+                Assert.IsTrue(Game.GameCompatibility.Check(LearningSession.EligibleItems, new Game.GameConfig(), LearningSession.Mode).CanStart);
+                LearningSession.Select(report, LearningMode.EnglishToVietnamese);
+                Assert.IsFalse(Game.GameCompatibility.Check(LearningSession.EligibleItems, new Game.GameConfig(), LearningSession.Mode).CanStart);
                 LearningSession.Clear();
             }
         }

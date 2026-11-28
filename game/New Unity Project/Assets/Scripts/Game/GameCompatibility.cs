@@ -43,8 +43,9 @@ namespace MP1.Game
                 if (why == null) r.Usable.Add(it); else r.Excluded.Add(new KeyValuePair<LearningItem, string>(it, why));
             }
 
-            if (r.Usable.Count < c.MinEligibleItems)
-                r.BlockReason = $"Cấu hình này chỉ có {r.Usable.Count} từ dùng được; cần ít nhất {c.MinEligibleItems}. Hãy đổi Gợi ý hoặc Kiểu trả lời.";
+            int min = LearningSession.IsPartial && object.ReferenceEquals(eligible, LearningSession.EligibleItems) ? GameConfig.PartialMinEligibleItems : c.MinEligibleItems;
+            if (r.Usable.Count < min)
+                r.BlockReason = $"Cấu hình này chỉ có {r.Usable.Count} từ dùng được; cần ít nhất {min}. Hãy đổi Gợi ý hoặc Kiểu trả lời.";
             return r;
         }
 

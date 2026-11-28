@@ -83,6 +83,8 @@ namespace MP1.Game
         public int SpeechesStarted { get; private set; }
         public int PostponedSpawns { get; private set; }
         public bool SpeechPending => speechSlot != null && speechSlot.HasPending;
+        public int SpeechReplaced => speechSlot?.Replaced ?? 0;
+        public int SpeechDropped => speechSlot?.Dropped ?? 0;
         public bool WaveBannerVisible => waveBanner != null && waveBanner.gameObject.activeSelf;
         public string HistoryError { get; private set; }
         public string HistoryPath { get; private set; }

@@ -41,7 +41,9 @@ namespace MP1.Game
         public float WaveSpawnFactor = 0.95f;    // each wave's minimum spawn interval is 5% shorter
         public int ComboCapSteps = 5;            // combo bonus 0.1 per previous consecutive correct, capped at +0.5
         public float SpeechStaleSeconds = 1.5f;  // a waiting pronunciation older than this is dropped (D-048)
+        public const int PartialMinEligibleItems = 5;
         public int MinEligibleItems = 10;        // spec: no Start below ten distinct eligible items
+        // PartialMinEligibleItems: an early partial Excel-import pack is playable from five ready words (D-063).
 
         /// <summary>Choices carried between Library, Configuration, gameplay and Replay (no persistence beyond the app run).</summary>
         public static GameConfig Selected = new GameConfig();

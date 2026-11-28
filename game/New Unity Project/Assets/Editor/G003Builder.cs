@@ -4,6 +4,7 @@ using MP1.Background;
 using MP1.Dev;
 using MP1.Library;
 using MP1.Media;
+using MP1.Pipeline;
 using MP1.Sandbox;
 using MP1.Typography;
 using MP1.UI;
@@ -27,7 +28,7 @@ namespace MP1.EditorTools
     {
         const string Art = "Assets/Art/Sprites/";
         const string Fonts = "Assets/Fonts/";
-        public static readonly string[] Scenes = { "MainMenu", "VocabularyLibrary", "VocabularyPreview", "GameSetup", "MeteorDefense", "TypographyInput", "GameplaySandbox", "MediaProbe" };
+        public static readonly string[] Scenes = { "MainMenu", "VocabularyLibrary", "VocabularyPreview", "ImportExcel", "PipelineJob", "PackReview", "GameSetup", "MeteorDefense", "TypographyInput", "GameplaySandbox", "MediaProbe" };
 
         static readonly Color Panel = new Color32(13, 36, 54, 235);
         static readonly Color Text = new Color32(243, 247, 255, 255);
@@ -50,6 +51,9 @@ namespace MP1.EditorTools
             BuildMediaProbe();
             BuildLibrary();
             BuildPreview();
+            BuildImportExcel();
+            BuildPipelineJob();
+            BuildPackReview();
             BuildGameSetup();
             BuildMeteorDefense(particleMat);
             ConfigureProject();
@@ -520,12 +524,15 @@ namespace MP1.EditorTools
             Place((RectTransform)open.transform, 662, -742, 140, 60);
             var rescan = MakeButton("Rescan", left.transform, "Quét lại", true, 60);
             Place((RectTransform)rescan.transform, 814, -742, 140, 60);
-            var drop = Label("DropHint", left.transform, "", 18, Muted, regular); Place(drop.rectTransform, 26, -816, 930, 60);
+            var drop = Label("DropHint", left.transform, "", 18, Muted, regular); Place(drop.rectTransform, 26, -816, 600, 28);
             var import = MakeButton("ImportExcel", left.transform, "Import Excel · dự kiến", false, 52);
-            Place((RectTransform)import.transform, 26, -880, 440, 52);
+            Place((RectTransform)import.transform, 26, -848, 290, 44);
             var showAll = MakeButton("ShowAllPacks", left.transform, "Hiện cả pack lỗi", true, 52);
-            Place((RectTransform)showAll.transform, 480, -880, 474, 52);
+            Place((RectTransform)showAll.transform, 330, -848, 300, 44);
             showAll.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+            var promote = MakeButton("PromotePack", left.transform, "Duyệt & promote", false, 44); Place((RectTransform)promote.transform, 644, -848, 310, 44);
+            var importStatus = Label("ImportStatus", left.transform, "", 17, Muted, regular); Place(importStatus.rectTransform, 26, -898, 928, 42);
+            var activeJob = MakeButton("ActiveJob", left.transform, "Xem tác vụ đang chạy", false, 44); Place((RectTransform)activeJob.transform, 644, -794, 310, 44);
 
             // Right: selected pack
             var right = PanelImage("PackDetail", canvas, new Vector2(1, 1), new Vector2(-40, -96), new Vector2(820, 950));
@@ -549,6 +556,7 @@ namespace MP1.EditorTools
             Set(ctrl, "detailTitle", dTitle); Set(ctrl, "detailStatus", dStatus); Set(ctrl, "detailCounts", dCounts); Set(ctrl, "detailMeta", dMeta); Set(ctrl, "dropHint", drop);
             Set(ctrl, "englishButton", en); Set(ctrl, "japaneseButton", ja); Set(ctrl, "reviewButton", review); Set(ctrl, "openButton", open); Set(ctrl, "rescanButton", rescan); Set(ctrl, "showAllButton", showAll); Set(ctrl, "playEnglishButton", playEn); Set(ctrl, "playJapaneseButton", playJa); Set(ctrl, "playHint", playHint);
             Set(ctrl, "pathInput", path);
+            Set(ctrl, "importButton", import); Set(ctrl, "importStatus", importStatus); Set(ctrl, "activeJobButton", activeJob); Set(ctrl, "promoteButton", promote);
             Save(scene, "VocabularyLibrary");
         }
 
@@ -584,6 +592,77 @@ namespace MP1.EditorTools
             Set(ctrl, "itemTag", tag); Set(ctrl, "mediaStatus", media); Set(ctrl, "emptyText", empty);
             Set(ctrl, "prevButton", prev); Set(ctrl, "nextButton", next); Set(ctrl, "playButton", play); Set(ctrl, "englishButton", en); Set(ctrl, "japaneseButton", ja);
             Save(scene, "VocabularyPreview");
+        }
+
+        static void BuildImportExcel()
+        {
+            var scene = NewScene("ImportExcel", true, 0.4f);
+            Set(Object.FindFirstObjectByType<SceneNav>(), "backScene", "VocabularyLibrary");
+            var canvas = Canvas(); Tag(canvas, "G-009 · Nhập từ vựng Excel"); BackButton(canvas);
+            var panel = PanelImage("ImportPanel", canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1680, 900));
+            var pick = MakeButton("ChooseWorkbook", panel.transform, "Chọn tệp Excel…", true); Place((RectTransform)pick.transform, 32, -32, 380, 64);
+            var path = Label("WorkbookPath", panel.transform, "Chưa chọn tệp", 22, Text); Place(path.rectTransform, 440, -38, 1200, 58);
+            var status = Label("ValidationStatus", panel.transform, "Đang kiểm tra Docker…", 24, Warn); Place(status.rectTransform, 32, -116, 1600, 70);
+            var diagnostics = Label("Diagnostics", panel.transform, "", 21, Text, regular); Place(diagnostics.rectTransform, 32, -200, 790, 570);
+            var rows = Label("PreviewRows", panel.transform, "", 21, Text, regular); Place(rows.rectTransform, 850, -200, 790, 570);
+            var ack = MakeButton("AcknowledgeWarnings", panel.transform, "Xác nhận cảnh báo: chưa", true); Place((RectTransform)ack.transform, 32, -794, 640, 58);
+            var start = MakeButton("StartProcessing", panel.transform, "Xử lý bằng Docker", false); Place((RectTransform)start.transform, 1080, -794, 560, 64);
+            var ctrl = new GameObject("ImportExcelController").AddComponent<ImportExcelController>();
+            Set(ctrl, "chooseButton", pick); Set(ctrl, "ackButton", ack); Set(ctrl, "startButton", start);
+            Set(ctrl, "pathLabel", path); Set(ctrl, "statusLabel", status); Set(ctrl, "diagnosticsLabel", diagnostics); Set(ctrl, "rowsLabel", rows);
+            Save(scene, "ImportExcel");
+        }
+
+        static void BuildPipelineJob()
+        {
+            var scene = NewScene("PipelineJob", true, 0.4f);
+            Set(Object.FindFirstObjectByType<SceneNav>(), "backScene", "VocabularyLibrary");
+            var canvas = Canvas(); Tag(canvas, "G-009 · Tác vụ Docker"); BackButton(canvas);
+            var panel = PanelImage("JobPanel", canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600, 900));
+            var state = Label("JobState", panel.transform, "", 32, Text); Place(state.rectTransform, 40, -35, 1500, 92);
+            var progress = Label("JobProgress", panel.transform, "", 24, Text, regular); Place(progress.rectTransform, 40, -145, 1500, 180);
+            var log = Label("JobLog", panel.transform, "", 21, Muted, regular); Place(log.rectTransform, 40, -340, 1500, 390);
+            var stop = MakeButton("StopJob", panel.transform, "Dừng tác vụ", false); Place((RectTransform)stop.transform, 40, -790, 330, 64);
+            var resume = MakeButton("ResumeJob", panel.transform, "Tiếp tục / thử lại", false); Place((RectTransform)resume.transform, 390, -790, 350, 64);
+            var playEn = MakeButton("PlayNowEN", panel.transform, "Học EN–VI", false); Place((RectTransform)playEn.transform, 760, -790, 160, 64);
+            var playJa = MakeButton("PlayNowJA", panel.transform, "Học JA–VI", false); Place((RectTransform)playJa.transform, 930, -790, 160, 64);
+            var back = MakeButton("ReturnLibrary", panel.transform, "Về Thư viện", true); Place((RectTransform)back.transform, 1110, -790, 440, 64);
+            var ctrl = new GameObject("PipelineJobController").AddComponent<PipelineJobController>();
+            Set(ctrl, "stateLabel", state); Set(ctrl, "progressLabel", progress); Set(ctrl, "logLabel", log);
+            Set(ctrl, "stopButton", stop); Set(ctrl, "resumeButton", resume); Set(ctrl, "playEnButton", playEn); Set(ctrl, "playJaButton", playJa); Set(ctrl, "backButton", back);
+            Save(scene, "PipelineJob");
+        }
+
+        static void BuildPackReview()
+        {
+            var scene = NewScene("PackReview", true, 0.4f);
+            Set(Object.FindFirstObjectByType<SceneNav>(), "backScene", "VocabularyLibrary");
+            var canvas = Canvas(); Tag(canvas, "G-009 · Duyệt nội dung pack"); BackButton(canvas);
+            var frame = PanelImage("ImageFrame", canvas, new Vector2(0, 0.5f), new Vector2(55, -20), new Vector2(750, 760)); frame.rectTransform.pivot = new Vector2(0, 0.5f);
+            var image = Rect("ReviewImage", frame.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(710, 710)).gameObject.AddComponent<RawImage>();
+            image.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            var panel = PanelImage("ReviewPanel", canvas, new Vector2(1, 0.5f), new Vector2(-55, -20), new Vector2(1010, 910)); panel.rectTransform.pivot = new Vector2(1, 0.5f);
+            var item = Label("ReviewItem", panel.transform, "", 30, Text); Place(item.rectTransform, 28, -22, 950, 150);
+            var summary = Label("ReviewSummary", panel.transform, "", 20, Muted); Place(summary.rectTransform, 28, -174, 950, 72);
+            var en = MakeButton("PlayEnglish", panel.transform, "Phát EN", true); Place((RectTransform)en.transform, 28, -255, 450, 62);
+            var ja = MakeButton("PlayJapanese", panel.transform, "Phát JA", true); Place((RectTransform)ja.transform, 500, -255, 478, 62);
+            var semantic = MakeButton("Semantic", panel.transform, "Nghĩa", true); Place((RectTransform)semantic.transform, 28, -335, 450, 60);
+            var relevance = MakeButton("Relevance", panel.transform, "Ảnh phù hợp", true); Place((RectTransform)relevance.transform, 500, -335, 478, 60);
+            var visual = MakeButton("Visual", panel.transform, "Chất lượng ảnh", true); Place((RectTransform)visual.transform, 28, -405, 450, 60);
+            var pronunciation = MakeButton("Pronunciation", panel.transform, "Phát âm", true); Place((RectTransform)pronunciation.transform, 500, -405, 478, 60);
+            var approve = MakeButton("Approve", panel.transform, "Duyệt", false); Place((RectTransform)approve.transform, 28, -490, 300, 60);
+            var reject = MakeButton("Reject", panel.transform, "Từ chối", true); Place((RectTransform)reject.transform, 350, -490, 300, 60);
+            var later = MakeButton("Later", panel.transform, "Để sau", true); Place((RectTransform)later.transform, 672, -490, 306, 60);
+            var note = InputField(panel.transform, new Vector2(0, 1), new Vector2(28, -565), new Vector2(950, 60), "Ghi chú duyệt…");
+            var prev = MakeButton("PrevReview", panel.transform, "← Trước", true); Place((RectTransform)prev.transform, 28, -650, 300, 60);
+            var next = MakeButton("NextReview", panel.transform, "Tiếp →", true); Place((RectTransform)next.transform, 350, -650, 300, 60);
+            var save = MakeButton("PromoteReviewed", panel.transform, "Lưu & tạo pack đã duyệt", true); Place((RectTransform)save.transform, 28, -760, 950, 72);
+            var result = Label("ReviewResult", panel.transform, "", 20, Warn); Place(result.rectTransform, 28, -835, 950, 60);
+            var ctrl = new GameObject("PackReviewController").AddComponent<PackReviewController>();
+            Set(ctrl, "image", image); Set(ctrl, "itemLabel", item); Set(ctrl, "summaryLabel", summary); Set(ctrl, "resultLabel", result); Set(ctrl, "noteInput", note);
+            Set(ctrl, "englishButton", en); Set(ctrl, "japaneseButton", ja); Set(ctrl, "semanticButton", semantic); Set(ctrl, "relevanceButton", relevance); Set(ctrl, "visualButton", visual); Set(ctrl, "pronunciationButton", pronunciation);
+            Set(ctrl, "approveButton", approve); Set(ctrl, "rejectButton", reject); Set(ctrl, "laterButton", later); Set(ctrl, "prevButton", prev); Set(ctrl, "nextButton", next); Set(ctrl, "saveButton", save);
+            Save(scene, "PackReview");
         }
 
         static GameObject Overlay(string name, Transform canvas, Vector2 size, out RectTransform panel)

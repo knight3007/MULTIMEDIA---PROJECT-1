@@ -16,8 +16,9 @@ namespace MP1.Game
             if (PackAudience.IsDeveloperFixture(LearningSession.Pack, LearningSession.Pack.ManifestPath))
                 return "Pack kiểm thử dành cho nhà phát triển không dùng để chơi.";
             int n = LearningSession.EligibleItems.Count;
-            if (n < config.MinEligibleItems)
-                return $"Cần ít nhất {config.MinEligibleItems} từ dùng được cho {LearningModes.Label(LearningSession.Mode)}; pack này có {n}.";
+            int min = LearningSession.IsPartial ? GameConfig.PartialMinEligibleItems : config.MinEligibleItems;
+            if (n < min)
+                return $"Cần ít nhất {min} từ dùng được cho {LearningModes.Label(LearningSession.Mode)}; pack này có {n}.";
             return GameCompatibility.Check(LearningSession.EligibleItems, config, LearningSession.Mode).BlockReason;
         }
     }

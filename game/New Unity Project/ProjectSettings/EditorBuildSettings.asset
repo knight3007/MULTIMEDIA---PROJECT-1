@@ -15,6 +15,15 @@ EditorBuildSettings:
     path: Assets/Scenes/VocabularyPreview.unity
     guid: 991f804f87a9ded458e8ab8e72b38875
   - enabled: 1
+    path: Assets/Scenes/ImportExcel.unity
+    guid: 119577e6c50131d489f689d95c1ebfdd
+  - enabled: 1
+    path: Assets/Scenes/PipelineJob.unity
+    guid: 518dae42337499545b24f2ea998ad0df
+  - enabled: 1
+    path: Assets/Scenes/PackReview.unity
+    guid: 3a63a688da198da4bbbf96b0932f8927
+  - enabled: 1
     path: Assets/Scenes/GameSetup.unity
     guid: a88f779707d7415428eb463938a6aa31
   - enabled: 1
