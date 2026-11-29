@@ -2,6 +2,13 @@
 
 Updated 2026-11-27 (Asia/Saigon) by Claude Code, `main`/`57b6ccb`. Nothing committed or pushed. Pre-existing unrelated tracked edits and untracked files remain. The previous handoff (G-006) is in [history](history/2026-11-27_before_G007_HANDOFF.md). No active write claim.
 
+## G009-R3-RAM: Docker on demand (2026-11-29)
+
+- Measured cold start: NVMe reads Qwen 3 s, SigLIP 13 s; the slowness was host RAM pressure (VM held 6.8 GB as cache; re-read Qwen 117 s). No warm-up was built (D-069).
+- Codex built the Unity part from the spec; review fixed two issues: `KnownRunning` is now also set when Docker was already running, and the quit-time stop is synchronous (`docker ps -q` then a detached `docker desktop stop`), because async continuations do not run after quit.
+- Verification: scenes rebuilt; EditMode 149/149, PlayMode 73/73; build G009_R3_Win64 OK; Python 239/239; one real 20-word job through compose with RAM sampling (`E:` test folder outside the repo, numbers in STATE).
+- Not verified: the in-game auto start/stop and the new button by hand (owner test).
+
 ## VC-002 local commit and G009_R2 build (2026-11-28)
 
 - Commits on `feature/unity-g008-baseline` (not pushed): `e9b718c` pipeline (speed, auto-ready, partial pack, image-pipeline-v3.2, freeze manifest), `74aed30` Unity G-009 (scenes ImportExcel/PipelineJob/PackReview, `Scripts/Pipeline/`, tests), then docs (agent docs, CLAUDE.md, G-009 plan, D-068).

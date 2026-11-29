@@ -1,5 +1,38 @@
 # Current tasks
 
+## Timeline (owner, 2026-11-29)
+
+- Finish the end-to-end system by Tuesday 2026-12-01. Owner presents the project on Thursday 2026-12-03. The project restarts around 2026-12-11 with the research backlog below.
+
+## Research backlog after the report (restart ~2026-12-11) — not before the e2e system is done
+
+### R-001 Pipelined Qwen → SigLIP queue for an earlier Học ngay (PROPOSED, owner-requested 2026-11-29)
+
+- **Problem:** Học ngay waits until Qwen has classified every word, because SigLIP loads only after Qwen closes. 20-word job: Học ngay 264 s, total 366 s.
+- **Why the two models cannot run side by side on this machine** (measured 2026-11-29):
+  - GPU 4 GB: Qwen alone does not fit and spills part of its weights to the CPU; there is no room for SigLIP on the GPU at the same time.
+  - RAM: Qwen needs about 3.8 GB and SigLIP about 4.3 GB. The Docker VM is capped at 6.5 GB (D-069), and during the last job the host fell to 0.1 GB free. Both at once would run out of memory.
+  - SigLIP on the CPU is too slow and competes with the part of Qwen already running on the CPU.
+  - A partial queue exists: as soon as Qwen finishes a word, that word's images download in the background. Only scoring waits for the whole Qwen phase.
+- **Proposed design (first-batch flush):** Qwen pushes classified words into a queue; at 6 words (5 plus one spare) pause and free Qwen, load SigLIP, score those 6 and build the partial pack (Học ngay), free SigLIP, reload Qwen for the rest, then score the rest. One model on the GPU at a time; same models, prompts and scoring, so image quality is unchanged.
+- **Estimate (not measured):** Học ngay about 100–130 s instead of 264 s; total about +30–40 s for one extra load of each model.
+- **Risks:** RAM spikes during swaps (free each model fully, measure peak); each reload reads from disk because the 6.5 GB cache cannot hold both models (NVMe: about 3 s Qwen, 13 s SigLIP when RAM is not under pressure); if fewer than 5 of the first 6 words get an image, Học ngay falls back to the current timing.
+- **Steps:** change the order in `process_new_images` (`excel_multimedia_runner.py`) with phase logs; fake-model tests for order Qwen(6) → SigLIP(6) → partial → Qwen(rest) → SigLIP(rest), one model open at a time, per-word results identical to the current flow; rebuild the image; re-run `test_05_ui.xlsx` with RAM sampling and compare Học ngay time, total time and peak RAM. Python only; Unity unchanged. About 2–3 hours.
+
+### R-002 Batched Qwen classification (PROPOSED)
+
+- Classify several words per Qwen call to cut the whole Qwen phase. `classify_import_words` already has an opt-in batch mode and `qwen_batch_compare.py` compares it offline. Needs an A/B on the 78 labelled words (query failures, query changes, image labels) before adoption.
+
+### R-003 Image search for text-heavy words (PROPOSED)
+
+- borrow, fragile, quiet, laugh and negotiate still pick images with the word printed on them because their pools have no better candidate (v3.2 scoring cannot fix it). Try query rules or more candidates; measure with the same labels.
+
+## G009-R3-RAM — Docker on demand and RAM release (D-069)
+
+- **DONE (agent)**, 2026-11-29. Files: `Scripts/Pipeline/{DockerBridge,ImportExcelController,PipelineJobController,PipelineServices,AiIdleStopper}.cs`, `Editor/G003Builder.cs`, G009 EditMode/PlayMode tests, `collect data script/excel_multimedia_runner.py` (query progress line), `%USERPROFILE%/.wslconfig` (outside the repo). Committed locally as `b53d017` plus the docs commit; not pushed. Owner approved the plan to Thursday (2026-11-29).
+- **Finding:** Học ngay waits for Qwen to finish every word (SigLIP loads only after Qwen closes), so with 20 words it comes at ~264 s. Option for the owner: score the first 5 words before classifying the rest (one extra model swap, est. Học ngay ~100–120 s, total +~20 s); not measured.
+- **Next (owner, Monday):** test G009_R3_Win64: Import Excel (Docker starts by itself) → Học ngay → back to Library → "Tắt AI" or wait 5 min.
+
 ## VC-002 — Local commit and G009_R2 build
 
 - **DONE (agent)**, 2026-11-28, owner approved "bước 1 và 2": local commits `e9b718c`, `74aed30` and the docs commit; build `Builds/G009_R2_Win64`. **Not pushed** (needs owner go). **Next (owner):** test Import Excel → Học ngay in G009_R2_Win64.
