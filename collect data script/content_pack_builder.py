@@ -13,6 +13,7 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 from excel_vocabulary_importer import payload_hash
+from japanese_reading import reading
 
 QUALITY = ("semantic_correctness", "image_relevance", "image_visual_quality", "audio_pronunciation")
 ITEM_KEYS = {"item_id", "source_row", "english", "japanese", "vietnamese", "target_sense", "status", "review_status", "quality", "technical_integrity", "distribution", "image", "audio", "errors"}
@@ -306,6 +307,12 @@ def source_pack(source, import_path=None):
                 raise PackError(f"items[{index}]: B-002 row identity/text mismatch")
         if "normalized_payload_sha256" in record and record["normalized_payload_sha256"] != imported["normalized_payload_sha256"]:
             raise PackError("B-003.1 payload fingerprint mismatch")
+    # Readings go only into newly built packs; an existing Content Pack v1 input is never rewritten.
+    if record.get("contract_version") != 1 or "rows" in record:
+        for item in pack["items"]:
+            value = reading(item["japanese"])
+            if value is not None:
+                item.setdefault("extensions", {})["japanese_reading"] = value
     return pack
 
 

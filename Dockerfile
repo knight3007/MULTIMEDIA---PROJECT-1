@@ -10,8 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory /app
 
-COPY requirements.txt requirements-audio.txt ./
-RUN python -m pip install --no-cache-dir -r requirements.txt -r requirements-audio.txt accelerate==1.15.0
+COPY requirements.txt requirements-audio.txt requirements-pipeline.txt ./
+RUN python -m pip install --no-cache-dir -r requirements.txt -r requirements-audio.txt -r requirements-pipeline.txt accelerate==1.15.0
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 

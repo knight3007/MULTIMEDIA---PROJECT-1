@@ -8,6 +8,8 @@ Existing v1 packs remain valid. A private pack with two pronunciation modes may 
 
 For such items, `pack.extensions.language_modes` must map `ENGLISH_TO_VIETNAMESE` to `english` + `vietnamese` + `audio_english`, and `JAPANESE_TO_VIETNAMESE` to `japanese` + `vietnamese` + `audio_japanese`. `item.extensions.dual_audio_v1.en/ja` binds each source text, locale and asset hash, plus provider, voice and duration where available. This metadata does not imply phonetic verification or human approval. The private exporter copies both assets with pack-relative paths. Public export remains blocked by the current builder until rights and metadata handling are established.
 
+New packs may set `item.extensions.japanese_reading` to the hiragana reading of `japanese` when it contains kanji. Kana and Latin characters in the source are retained. The value is optional when no kanji is present or the reading dependency is unavailable. Consumers ignore an invalid value (not a string, not NFC, contains control characters, or longer than 64 characters) with a warning; the pack remains valid.
+
 ## Envelope and record shape
 
 All listed keys are required unless explicitly optional. Nullable fields must be present with null. Integers are positive safe JSON integers (`<= 9007199254740991`). Reject unknown core fields in v1 to catch typos; optional `extensions` object may carry namespaced, non-executable metadata and is ignored by v1 consumers. Reject unsupported contract_version and duplicate JSON keys. No implicit locale coercion.
