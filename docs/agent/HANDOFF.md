@@ -1,5 +1,75 @@
 # Latest handoff — G-007 Gameplay Configuration, Difficulty & Answer Modes
 
+## Checkpoint 2026-11-29 (end of day)
+
+Branch `feature/unity-g008-baseline`: commits `1db1601` (furigana pipeline) and `4a489a3` (Unity UI redesign R4-R7d) plus this docs commit; not pushed. Latest build `Builds/G009_R7d_Win64`; demo fallback `G009_R4_Win64`. Next (2026-11-30, owner): apply the same art direction to Meteor Defense, then Results and the AI job screen; delete draft build `G009_R7c_Win64` once it is closed. Left out of commits on purpose: README.md, comand.txt, unified_dataset_v1.json, integration_notes.md, schedule/, Noto SDF font assets, .claude/, the Kaggle notebook, game/UXUI/, the background image, reports/.
+
+## R7d keyboard map (2026-11-29)
+
+2026-11-29, uncommitted on top of R7c: owner said the arrow keys were unfinished.
+- Library `Navigate()`: chart up/down along the route, up from the top planet to Rescan, right into the target console, left to Back; header Back · Import · Job with left/right, down into the chart or console; console EN|JA over Learn over Play, left back to the chart. Disabled or hidden buttons are skipped; Library buttons use navigation None so only this map moves focus.
+- `ButtonFx`: keyboard focus plays the same tick as hover (not on the scene's first focus or on mouse clicks).
+- Flashcard: buttons never keep focus (no double action from Enter/arrows); ↑ ↓ also flip; key hint row at the bottom.
+- Tests: new PlayMode `ArrowKeysWalkChartHeaderAndTargetConsole`. EditMode 161/161, PlayMode 84/84. Build `Builds/G009_R7d_Win64`; draft R7b removed; R7c is still open (file in use) and stays until it is closed.
+
+## R7c keyboard, ship and flashcard pass (2026-11-29)
+
+2026-11-29, uncommitted on top of R7b:
+- Library keyboard: arrows move the scan focus along the route with a tick (no lock); Enter locks the focused planet (`ui_lock.ogg`); Enter on the locked planet opens its flashcards (`Confirm()`). Rows have navigation None so Unity's own arrow navigation no longer fights the chart; arrows still walk buttons when a button has focus.
+- Menu ship (`CursorShip`): two-layer engine exhaust (orange glow + hot core, stretches with thrust, flickers); `WingTrail` TrailRenderers on the two yellow wing stripes emit fading streaks only above 3.5 u/s.
+- Flashcard (`VocabularyPreview`): console card in the centre (front: word + hint; back: image, small word and meaning), face tag, counter in the card, known/unknown buttons flanking the card, controls row under it, progress dots (known green, weak amber, current white). Marking stamps "ĐÃ THUỘC"/"CHƯA THUỘC", flashes the card edge, plays a sound and moves to the next card after 0.6 s. Flip, move, known and unknown sounds from Kenney Interface Sounds. Current language pill reads as switched on. Dev flag `-g004Flip` captures the back face.
+- Tests: new PlayMode `EnterLocksFocusedPlanetThenOpensFlashcards`. EditMode 161/161, PlayMode 83/83. Build `Builds/G009_R7c_Win64`.
+- Drafts removed per owner rule: builds G009_R5a, R5, R6, R6dev, R7 and scratch captures. G009_R7b could not be removed because it is open (file in use).
+
+## R7b owner fixes (2026-11-29)
+
+2026-11-29, uncommitted on top of R7: owner said the pill hover brackets and the Back button looked wrong.
+- `ButtonFx`: hover/focus now draws a rounded outline (`pill_stroke`) that settles around the pill and a one-time light sheen (`UI/sheen.png`, clipped by `SheenClip`); `Pulse()` repeats the sheen. Back button on every screen is now the same glass pill (`BackButton` helper).
+- Library: the target console is always visible; with nothing selected it shows "Chưa khóa mục tiêu" and short how-to notes, actions and planet hidden (`drawerActions`, `drawerPlanet`). Rescan shows a spinner and shimmer inside the button for at least 0.9 s and ignores repeat clicks while scanning. The chart console uses its own tabbed frame (`UI/hud_tab_fill`/`hud_tab_stroke`) and a ruler strip, so it no longer copies the right console.
+- Verification: EditMode 161/161, PlayMode 82/82; build `Builds/G009_R7b_Win64`. Hover sheen and sound not seen live.
+
+## R7 Library console pass (2026-11-29)
+
+2026-11-29, `feature/unity-g008-baseline` / `1917e60` + uncommitted: **R7 Library redesign as a ship control console, verified by Claude with in-game self-captures.**
+- Library: chamfered HUD consoles (generated sprites `UI/hud_fill`, `hud_stroke`, `hud_corners`, `hud_grid`, `hud_tick_ring`, `ring_solid`, `route_dot`, `white`), scrollable star chart with soft-edge mask and a thin scrollbar. Chart rule: newest pack at the top, zig-zag route with dotted links, planet size grows with word count, sector tags `SEC-NN`.
+- `Scripts/Library/PlanetNode.cs`: planets spin under a fixed shade; hover/focus speeds the spin, grows the planet, brightens halo and tick ring, closes lock-on brackets, plays `Audio/SFX/ui_tick.ogg` (Kenney Interface Sounds, CC0). The selected pack keeps the brackets and keyboard focus. About one pack in three gets a still ring (`Planets/ring_back`/`ring_front`). `Scripts/UI/Spinner.cs` spins the detail planet.
+- Planets: Kenney planets 02/06/08/09 cropped plus 18 `Planets/gen_planet_NN.png` composed from Kenney Planets parts (CC0); 28 planet types in total.
+- Main menu: `ButtonFx` adds the same lock-on brackets and hover tick to every pill button.
+- Verification: EditMode 161/161, PlayMode 82/82 (one rerun: `RapidCorrectAnswersSpeakOnlyTheNewestWord` failed once on timing, passed on rerun). Build `Builds/G009_R7_Win64` 0 warnings/errors. Motion, sound and scrolling with many packs not seen live.
+- Next: owner checks G009_R7; then the same art direction for flashcard, Meteor Defense, Results and the AI job screen. Nothing committed or pushed.
+
+## R6 main menu art pass (2026-11-29)
+
+2026-11-29, `feature/unity-g008-baseline` / `1917e60` + uncommitted: **R6 main menu art pass (owner feedback "UI tệ"), verified by Claude with in-game self-captures (`-g003Capture`).** Assets from the owner's ChatGPT deep-research report, all CC0/OFL, in `game/UXUI/` (Kenney Particle Pack, Interface Sounds, Sci-fi Sounds, Exo 2; Lucide download failed, not needed yet; gishadev pack not downloaded yet). Menu: Kenney planet00 (cropped to disc, circle mask) + procedural terminator shade, additive halo (`Assets/Materials/Glow_Additive.mat`, Legacy Particles/Additive), tilted anti-aliased orbit split front/back with the moon passing behind, rim glint, Exo 2 SemiBold title (static instance made with fontTools), pill buttons. Background (all scenes): navy-to-teal gradient per the reference image, additive halos on ~30% of near stars, Kenney star_07 sparkles that twinkle, a pool of 3 shooting stars every 1.8-4.5 s. `CursorShip` (menus only, not MeteorDefense/Sandbox): red Kenney ship follows and turns toward the pointer with lag, click fires a red laser that sparks at the pointer; cursor is a Kenney crosshair (`GameCursor`). EditMode 161/161, PlayMode 82/82, build `Builds/G009_R6_Win64` 0 warnings/errors. R6 second menu pass (owner feedback): subtitle removed; logo is spaced "W O R D" over a large "ORBIT" (Exo 2, white-to-cyan vertex gradient, TMP underlay glow `Assets/Materials/Title_Glow.mat`, breathing) with a thin arc and a comet circling it (`TitleMotion`); pill buttons get `ButtonFx` (hover 1.04, press 0.97, soft `pill_glow` behind, primary glow breathes); planet centred in the right half (anchor 0.75), orbit tilted -24 deg with the moon on the same tilted ellipse; three slow concentric rings behind the planet (Kenney light_03, magic_02, circle_03, alternating directions); cursor is a drawn cyan reticle that turns red while the left button is held (`GameCursor`). EditMode 161/161, PlayMode 82/82, `Builds/G009_R6_Win64` rebuilt. Next: owner checks the menu; then Library star map, flashcard, Meteor Defense with the same art. Not committed.
+
+## R5 verified checkpoint (2026-11-29)
+
+2026-11-29, `feature/unity-g008-baseline` / `1917e60` + uncommitted: **R4, R5-UX1, R5-UX2 VERIFIED by Claude (headless).** EditMode 161/161, PlayMode 81/81, Python 243/243. Builds `Builds/G009_R4_Win64` (owner fixes 1-9 + furigana display), `G009_R5a_Win64` (redesign part 1), `G009_R5_Win64` (current: star map, results, typing feedback, presets), all 0 warnings/errors. Claude fixes on top of Codex: deck weights only explicit "Chưa thuộc" (D-070 updated), Library keeps import enabled while Docker Desktop is idle (D-069 regression from R3), constellation line sprite, test timing/selectors. Docker image rebuilt with owner OK (`fugashi==1.5.2` because 1.4.0 has no cp314 wheel, `unidic-lite==1.0.8`); in-container check: 虹→にじ, 雨が降る→あめがふる, 食べる→たべる, ねこ→None, but 日本語→にっぽんご (unidic-lite picks ニッポン; known limitation, no override yet). Not committed. Next: owner UI check of R5; R4 stays the demo fallback.
+
+## R5-UX2 handoff (2026-11-29)
+
+- Source edits: `G003Builder`, Library/Setup/Meteor controllers and MeteorView; focused `MasteryThemeTests`, `LibraryFlowTests`, `MeteorDefenseFlowTests`, `G008FlowTests`, `GameConfigFlowTests`. Part 1 working-tree code reused. No protected path edits.
+- Verification: targeted `git diff --check` only. Unity compilation, builder scene regeneration, EditMode/PlayMode, and visual inspection not run in this sandbox. Existing scene assets are stale relative to builder edits. No Docker, commit, push.
+- Next: Claude regenerates scenes in licensed Unity, runs EditMode/PlayMode, fixes compile/test/layout issues, checks keyboard/focus/F2/F12 flows. Mark DONE after acceptance.
+
+## R5-UX1 handoff (2026-11-29)
+
+- Source edits: `G003Builder` theme/menu planet/F12 panels/flashcard controls; `UiTheme`, `DevOverlay`, `PlanetMotion`; mastery JSON store and deck weighting; menu resume and Library summary. Tests: `MasteryThemeTests`, `LibraryFlowTests`, `SceneSmokeTests`. D-070 is PROPOSED.
+- Verification: `git diff --check` only; Unity editor unavailable due to license, so no compile, EditMode, PlayMode, builder run or visual inspection. Existing generated scenes are stale. No Docker, commit, push or protected-data edits.
+- Next: licensed Unity rebuild scenes, run EditMode/PlayMode, resolve failures, inspect navigation/F12/flip/reduced motion and finish technical-label cleanup before marking DONE.
+
+## R4-UX handoff (2026-11-29)
+
+- Scope: Unity `Assets/Editor/G003Builder.cs`, controllers for MainMenu, Library, Preview, PipelineJob, ImportExcel, MeteorDefense, galaxy background and StarField, plus focused EditMode/PlayMode tests. `Assets/Scripts/Content/` belongs to the parallel worker and was not edited here.
+- Verification: `git diff --check` clean. Requested Scenes/EditMode/PlayMode headless steps each exited 198 before compilation because the Unity Editor license is unavailable. No pass counts, scene regeneration, or visual inspection. No Docker, build, commit, or push.
+- Next: activate Unity Editor license; rerun Scenes, EditMode, PlayMode with Editor closed; address compiler or test failures, then inspect the generated screens and reduced-motion behavior.
+
+## R4-FURI handoff (2026-11-29)
+
+- Scope: `collect data script/japanese_reading.py`, `test_japanese_reading.py`, `content_pack_builder.py`, `requirements-pipeline.txt`, `Dockerfile`, `docs/contracts/content_pack_v1.md`, Unity `Assets/Scripts/Content/{ContentPackModel,ContentPackReader,LearningSession}.cs`, `Assets/Tests/EditMode/ContentPackTests.cs`.
+- Verification: requested offline Python suite 243/243 OK; `git diff --check` clean. Unity tests/compilation not run by this worker, as instructed. No Docker, network model download, commit, or push. New readings need fugashi/unidic-lite in the Docker image; missing libraries warn and omit the extension.
+- Next: parallel Unity worker runs EditMode suite and reports C# result. Existing unrelated workspace changes remain untouched.
+
 Updated 2026-11-27 (Asia/Saigon) by Claude Code, `main`/`57b6ccb`. Nothing committed or pushed. Pre-existing unrelated tracked edits and untracked files remain. The previous handoff (G-006) is in [history](history/2026-11-27_before_G007_HANDOFF.md). No active write claim.
 
 ## G009-R3-RAM: Docker on demand (2026-11-29)

@@ -1,5 +1,21 @@
 # Current tasks
 
+## R5-UX2 — Word Orbit UX/UI redesign, part 2
+
+- Status: **PARTIAL, UNITY_VERIFICATION_PENDING**, 2026-11-29. Library star map and drawer, import progress, results and missed mastery, typing feedback, setup presets, and focused tests edited in Unity sources. Targeted `git diff --check` passed. Generated scenes, Unity compilation/EditMode/PlayMode and visual review pending Claude's licensed Unity run. No Docker/commit/push or protected path edits.
+
+## R5-UX1 — Word Orbit UX/UI redesign, part 1
+
+- Status: **PARTIAL, UNITY_VERIFICATION_PENDING**, 2026-11-29. Codex owns the Unity builder, UI controllers, mastery/deck logic, focused tests and D-070 proposal in this task. No edits to protected media, reports, data, fixtures, Builds, or `game/UXUI/`. Source edits completed; generated scenes and tests require licensed Unity. Remaining: review other screens for exposed technical details, run Unity builder and suites, inspect visuals and keyboard behavior. No commit/push/Docker.
+
+## R4-UX — Unity UI flow fixes
+
+- Status: **IMPLEMENTED, VERIFICATION_BLOCKED**, 2026-11-29. Controller, scene builder, and focused test edits complete. Scenes/EditMode/PlayMode headless runs each stopped before compilation with Unity license exit 198; pass counts unavailable and scene assets not regenerated. Next: restore Editor license, rerun all three steps, resolve results, inspect layout. No build, Docker, commit, or push.
+
+## R4-FURI — Japanese readings in new Content Packs
+
+- Status: **IMPLEMENTED, UNITY_VERIFICATION_PENDING**, 2026-11-29. Python reading/export and Unity model/reader/session changes complete; contract and EditMode tests added. Python offline suite 243/243 passed. Next: parallel Unity worker runs EditMode tests and checks compilation; no Unity run by this worker. No commit/push.
+
 ## Timeline (owner, 2026-11-29)
 
 - Finish the end-to-end system by Tuesday 2026-12-01. Owner presents the project on Thursday 2026-12-03. The project restarts around 2026-12-11 with the research backlog below.
