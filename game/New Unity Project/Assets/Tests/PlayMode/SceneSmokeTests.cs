@@ -79,7 +79,7 @@ namespace MP1.Tests
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
-            var buttons = Object.FindObjectsByType<Button>();
+            var buttons = Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             Assert.IsFalse(buttons.Any(b => b.name == "Flashcard"), "G-005 cancelled: Flashcard merged into the Vocabulary Library");
             foreach (var name in new[] { "Settings" })
                 Assert.IsFalse(buttons.Single(b => b.name == name).interactable, $"{name} must be visibly unavailable");
@@ -118,6 +118,23 @@ namespace MP1.Tests
             Assert.IsTrue(target.Resolved, "meteor destroyed");
             Assert.IsFalse(target.gameObject.activeSelf, "hidden after the hit");
             StringAssert.Contains("100", Object.FindObjectsByType<TMP_Text>().First(t => t.name == "Score").text);
+        }
+    
+        [UnityTest]
+        public IEnumerator MenuShipFollowsPointerAndFiresButGameplayHasNone()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null; yield return null;
+            var ship = Object.FindFirstObjectByType<CursorShip>();
+            Assert.IsNotNull(ship, "menu has the pointer ship");
+            ship.Fire(ship.Position + Vector2.right * 5f);
+            Assert.AreEqual(1, ship.ActiveBolts, "a click fires one laser bolt");
+            float until = Time.realtimeSinceStartup + 2f;
+            while (ship.ActiveBolts > 0 && Time.realtimeSinceStartup < until) yield return null;
+            Assert.AreEqual(0, ship.ActiveBolts, "the bolt ends at the pointer");
+            yield return SceneManager.LoadSceneAsync("MeteorDefense");
+            yield return null;
+            Assert.IsNull(Object.FindFirstObjectByType<CursorShip>(), "gameplay keeps only the player's ship");
         }
     }
 }

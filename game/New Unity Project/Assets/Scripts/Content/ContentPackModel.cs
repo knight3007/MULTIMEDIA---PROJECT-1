@@ -33,7 +33,7 @@ namespace MP1.Content
     /// <summary>One vocabulary item exactly as the manifest states it. Status is never changed by the runtime.</summary>
     public sealed class PackItem
     {
-        public string ItemId, English, Japanese, Vietnamese, TargetSense;
+        public string ItemId, English, Japanese, JapaneseReading, Vietnamese, TargetSense;
         public long SourceRow;
         public string Status, ReviewStatus, TechnicalIntegrity, DistributionStatus;
         public string SemanticCorrectness, ImageRelevance, ImageVisualQuality, AudioPronunciation;

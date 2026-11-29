@@ -46,5 +46,7 @@ namespace MP1.Core
         {
             return Mathf.Clamp01(s.BaseOpacity + Mathf.Sin(time * s.TwinkleSpeed + s.TwinkleOffset) * TwinkleAmplitude);
         }
+
+        public static float LargePulse(in Star s, float time) => 1f + 0.035f * Mathf.Sin(time * 0.65f + s.TwinkleOffset);
     }
 }

@@ -24,3 +24,30 @@ Fonts: three TextMeshPro **Dynamic** SDF font assets (`Fonts/* SDF.asset`, 72 pt
 Not copied into Assets: Content Pack media. `MediaProbe` reads the private test pack `reports/EXCEL_15_SMOKE/run-bc2d5460-…/content_pack_v46/` from disk (items stay `needs_review`, `test_only`).
 
 Procedural (no asset): background gradient and star dots (`GalaxyBackground`). `Backgrounds/blue.png` was **not** used, so it does not replace the protected background concept.
+
+## R5 planets (2026-11-29, owner-chosen art)
+
+| Imported path (`Assets/…`) | Source (`game/UXUI/…`) | Pack / license |
+|---|---|---|
+| `Art/Sprites/Planets/planet_01.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Ocean - Clouds/256x256 Ocean - Clouds 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_02.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Alpine/256x256 Alpine 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_03.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Alpine - Clouds/256x256 Alpine - Clouds 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_04.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Cracked/256x256 Cracked 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_05.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Desert/256x256 Desert 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_06.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Ice/256x256 Ice 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_07.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Moons/256x256 Moon 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_08.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Ocean/256x256 Ocean 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_09.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Poison/256x256 Poison 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_10.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Radiated/256x256 Radiated 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_11.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Red Planet/256x256 Red Planet 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_12.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Rocky/256x256 Rocky 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_13.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Tropical/256x256 Tropical 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_14.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Tropical - Clouds/256x256 Tropical - Clouds 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Planets/planet_15.png` | `sbs_2d_planet_pack_1/small/Small 256x256/Volcanic/256x256 Volcanic 1.png` (circular alpha mask added) | Screaming Brain Studios 2D Planet Pack 1, CC0 |
+| `Art/Sprites/Ship/playerShip2_red.png`, `Art/Sprites/VFX/laserRed01.png` (R6 menu ship) | `kenney_space-shooter-remastered/PNG/…` | Kenney Space Shooter Remastered, CC0 |
+| `Art/Sprites/Planets/kenney_planet02/06/08/09.png` (R7) | `kenney_planets/Planets/planetNN.png`, cropped to the disc with a circle mask | Kenney Planets, CC0 |
+| `Art/Sprites/Planets/gen_planet_00..17.png`, `ring_back.png`, `ring_front.png` (R7) | composed by script from `kenney_planets/Parts` (noise, sphere, light) with project palettes; rings drawn by script | Kenney Planets, CC0 / project-made |
+| `Art/Sprites/UI/hud_*.png`, `ring_solid.png`, `route_dot.png`, `white.png` (R7) | drawn by script | project-made |
+| `Audio/SFX/ui_tick.ogg` (R7) | `kenney_interface-sounds/Audio/tick_002.ogg` | Kenney Interface Sounds, CC0 |
+| `Art/Sprites/UI/sheen.png`, `hud_tab_fill.png`, `hud_tab_stroke.png`, `hud_ruler.png`, `spinner_arc.png` (R7b) | drawn by script | project-made |
+| `Audio/SFX/ui_lock.ogg`, `ui_flip.ogg`, `ui_known.ogg`, `ui_unknown.ogg` (R7c) | `kenney_interface-sounds/Audio/confirmation_001`, `switch_002`, `confirmation_002`, `drop_002` | Kenney Interface Sounds, CC0 |

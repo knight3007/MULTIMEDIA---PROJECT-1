@@ -34,7 +34,7 @@ namespace MP1.Tests
             FirstSpawnDelay = 0.05f, MinSpawnInterval = 0.15f, MaxConcurrent = 3, SessionSpawns = spawns, StartingHp = hp
         };
 
-        static Button Btn(string name) => Object.FindObjectsByType<Button>().Single(b => b.name == name);
+        static Button Btn(string name) => Object.FindObjectsByType<Button>().SingleOrDefault(b => b.name == name) ?? throw new AssertionException("button not found: " + name);
 
         static IEnumerator StartGame(LearningMode mode, GameConfig config)
         {
@@ -200,7 +200,7 @@ namespace MP1.Tests
             Assert.AreEqual(SessionState.Paused, Game.Session.State, "first press only asks for confirmation");
             Btn("MenuFromPause").onClick.Invoke();
             yield return null; yield return null;
-            Assert.AreEqual("MainMenu", SceneManager.GetActiveScene().name);
+            Assert.AreEqual("VocabularyLibrary", SceneManager.GetActiveScene().name);
             Assert.AreEqual(1f, Time.timeScale);
         }
 
@@ -277,10 +277,13 @@ namespace MP1.Tests
             Assert.IsTrue(VocabularyLibraryController.Usable(v47));
             Assert.IsFalse(VocabularyLibraryController.Usable(b001), "developer fixture hidden by default");
             lib.Select(b001);
-            Assert.IsFalse(Btn("PlayJapanese").interactable, "fixture cannot start production play");
+            lib.OpenDrawer();
+            Btn("ModeJapanese").onClick.Invoke();
+            Assert.IsFalse(Btn("PlaySelected").interactable, "fixture cannot start production play");
             lib.Select(v47);
-            Assert.IsTrue(Btn("PlayEnglish").interactable && Btn("PlayJapanese").interactable);
-            Btn("PlayJapanese").onClick.Invoke();
+            Assert.IsTrue(Btn("PlaySelected").interactable);
+            Btn("ModeJapanese").onClick.Invoke();
+            Btn("PlaySelected").onClick.Invoke();
             yield return null; yield return null;
             Assert.AreEqual(GameEntry.SetupScene, SceneManager.GetActiveScene().name, "G-007: configuration step first");
             Btn("StartGame").onClick.Invoke();

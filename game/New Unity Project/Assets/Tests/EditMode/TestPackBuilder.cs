@@ -101,7 +101,7 @@ namespace MP1.Tests
                 case bool b: return b ? "true" : "false";
                 case long l: return l.ToString(CultureInfo.InvariantCulture);
                 case int i: return i.ToString(CultureInfo.InvariantCulture);
-                case string s: return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+                case string s: return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n") + "\"";
                 case Dictionary<string, object> o:
                     var parts = new List<string>();
                     foreach (var kv in o) parts.Add(ToJson(kv.Key) + ":" + ToJson(kv.Value));

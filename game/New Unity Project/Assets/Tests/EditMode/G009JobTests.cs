@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using MP1.Pipeline;
+using MP1.Content;
+using MP1.Library;
 using NUnit.Framework;
 
 namespace MP1.Tests
@@ -42,6 +44,30 @@ namespace MP1.Tests
         {
             var preview = new WorkbookPreview { Valid = true, PayloadSha = "sha", Rows = new List<object> { new object() } };
             return store.Create(workbook, preview);
+        }
+
+        [Test] public void ImportedPackUsesWorkbookNameAndDuplicateTimestamp()
+        {
+            string output = Path.Combine(root, "output");
+            var entry = new VocabularyLibraryController.Entry {
+                ManifestPath = Path.Combine(output, "run-a", "content_pack", "content_pack.json"),
+                Load = new PackLoadResult { Pack = new ContentPack { PackId = "pack-123456789abc", PackVersion = 1 } }
+            };
+            var jobs = new List<ImportJob> { new ImportJob { run_id = "run-a", workbook_name = "test_05_ui.xlsx", started_utc = "2026-11-29T10:20:00Z" } };
+            Assert.AreEqual("test_05_ui", VocabularyLibraryController.DisplayName(entry, jobs, output));
+            jobs.Add(new ImportJob { run_id = "run-b", workbook_name = "test_05_ui.xlsx" });
+            StringAssert.StartsWith("test_05_ui · ", VocabularyLibraryController.DisplayName(entry, jobs, output));
+            entry.ManifestPath = Path.Combine(root, "other", "content_pack.json");
+            Assert.AreNotEqual("test_05_ui", VocabularyLibraryController.DisplayName(entry, jobs, output));
+            Assert.AreNotEqual("test_05_ui", VocabularyLibraryController.DisplayName(entry, jobs, null));
+        }
+
+        [Test] public void JobLogBoundsLinesAndLineLength()
+        {
+            var lines = Enumerable.Repeat(new string('x', 300), 20).ToArray();
+            var result = PipelineJobController.ShortLog(lines).TrimEnd().Split('\n');
+            Assert.AreEqual(12, result.Length);
+            Assert.LessOrEqual(result[0].TrimEnd('\r').Length, 180);
         }
 
         [Test] public async Task ComposeUsesOverriddenOutputRootForAllCalls()

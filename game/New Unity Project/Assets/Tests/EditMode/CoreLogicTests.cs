@@ -51,6 +51,16 @@ namespace MP1.Tests
             for (float t = 0; t < 10; t += 0.1f)
                 Assert.That(StarField.Opacity(s, t), Is.InRange(0.5f - StarField.TwinkleAmplitude - 1e-5f, 0.5f + StarField.TwinkleAmplitude + 1e-5f));
         }
+
+        [Test]
+        public void LargeObjectPulseStaysSubtleAndPhaseVaries()
+        {
+            var a = new Star { TwinkleOffset = 0f };
+            var b = new Star { TwinkleOffset = 1f };
+            Assert.AreNotEqual(StarField.LargePulse(a, 0f), StarField.LargePulse(b, 0f));
+            for (float t = 0; t < 20; t += 0.2f)
+                Assert.That(StarField.LargePulse(a, t), Is.InRange(0.965f, 1.035f));
+        }
     }
 
     public class StarLayerTests

@@ -18,6 +18,7 @@ namespace MP1.Pipeline
         string workbook;
         WorkbookPreview preview;
         bool environmentOk, acknowledged, busy, checkingEnvironment = true;
+        bool startingDesktop;
         int warnings;
 
         async void Start()
@@ -34,9 +35,10 @@ namespace MP1.Pipeline
                 if (!this) return;
                 if (environment.Reason == DockerBridge.DesktopNotRunning)
                 {
-                    statusLabel.text = "Đang khởi động AI (Docker), khoảng 30–60 giây…";
+                    startingDesktop = true;
                     var started = await bridge.StartDesktop();
                     if (!this) return;
+                    startingDesktop = false;
                     if (!started.Ok)
                     {
                         statusLabel.text = DockerBridge.ShortError(started) + " Hãy mở Docker Desktop thủ công.";
@@ -48,13 +50,18 @@ namespace MP1.Pipeline
                 }
             }
             catch (Exception e) { if (this) statusLabel.text = DockerBridge.ExternalText(e.Message) + " Hãy mở Docker Desktop thủ công."; return; }
-            finally { if (this) { checkingEnvironment = false; UpdateButtons(); } }
+            finally { if (this) { startingDesktop = false; checkingEnvironment = false; UpdateButtons(); } }
             environmentOk = environment.Ok;
             if (environment.Ok) AiIdleStopper.KnownRunning = true; // also when Docker was already running, so the idle stop covers it
             statusLabel.text = environment.Ok ? "Docker sẵn sàng để nhập Excel." : environment.Reason;
             UpdateButtons();
             string selected = DevArgs.Get(DevCommandLine.Args, "-g009Workbook");
             if (selected != null) SelectWorkbook(selected);
+        }
+
+        void Update()
+        {
+            if (startingDesktop) statusLabel.text = "Đang khởi động AI… " + "◐◓◑◒"[Mathf.FloorToInt(Time.unscaledTime * 4f) % 4];
         }
 
         public async void SelectWorkbook(string path)

@@ -16,6 +16,7 @@ namespace MP1.Game
     {
         readonly List<string> ids;
         readonly Random rng;
+        readonly HashSet<string> weak;
         readonly int perWave, total;
         readonly List<string> cycle = new List<string>();
         readonly List<string> waveIssued = new List<string>();
@@ -30,12 +31,13 @@ namespace MP1.Game
         public int LastIssuedCycle { get; private set; }
         public int Count => ids.Count;
 
-        public VocabularyDeck(IEnumerable<string> itemIds, int seed, int itemsPerWave, int totalSpawns)
+        public VocabularyDeck(IEnumerable<string> itemIds, int seed, int itemsPerWave, int totalSpawns, IEnumerable<string> weakIds = null)
         {
             ids = new List<string>(new HashSet<string>(itemIds ?? Array.Empty<string>()));
             ids.Sort(StringComparer.Ordinal); // input order must not change the seeded sequence
             Seed = seed;
             rng = new Random(seed);
+            weak = new HashSet<string>(weakIds ?? Array.Empty<string>());
             perWave = Math.Max(1, itemsPerWave);
             total = ids.Count == 0 ? 0 : Math.Max(0, totalSpawns);
         }
@@ -85,9 +87,13 @@ namespace MP1.Game
                 int j = rng.Next(i + 1);
                 (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]);
             }
+            // D-070: words marked "Chưa thuộc" lead each cycle and get a second pass; with no marks this is the D-051 deck.
             // Items already used in the current wave go last, so a wave that spans two cycles stays distinct.
-            foreach (var id in shuffled) if (!waveIssued.Contains(id)) cycle.Add(id);
+            foreach (var id in shuffled) if (weak.Contains(id) && !waveIssued.Contains(id)) cycle.Add(id);
+            foreach (var id in shuffled) if (!weak.Contains(id) && !waveIssued.Contains(id)) cycle.Add(id);
+            foreach (var id in shuffled) if (weak.Contains(id) && !waveIssued.Contains(id)) cycle.Add(id);
             foreach (var id in shuffled) if (waveIssued.Contains(id)) cycle.Add(id);
+            foreach (var id in shuffled) if (waveIssued.Contains(id) && weak.Contains(id)) cycle.Add(id);
             Cycle++;
         }
     }

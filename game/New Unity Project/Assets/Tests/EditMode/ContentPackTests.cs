@@ -6,6 +6,7 @@ using MP1.Content;
 using MP1.Core;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace MP1.Tests
 {
@@ -36,6 +37,58 @@ namespace MP1.Tests
 
     public class ContentPackReaderTests
     {
+        [Test]
+        public void JapaneseReadingPresentAndAbsent()
+        {
+            using (var b = new TestPackBuilder())
+            {
+                var item = b.AddItem("ready", "Rainbow", "虹", "Cầu vồng");
+                item["extensions"] = new Dictionary<string, object> { { "japanese_reading", "にじ" } };
+                b.AddItem("ready", "Apple", "りんご", "Táo");
+                var result = ContentPackReader.Load(b.Write());
+                Assert.AreEqual(PackLoadState.Valid, result.State, string.Join("\n", result.Errors));
+                Assert.AreEqual("にじ", result.Pack.Items[0].JapaneseReading);
+                Assert.IsNull(result.Pack.Items[1].JapaneseReading);
+                var report = PackEligibility.Evaluate(result.Pack);
+                LearningSession.Select(report, LearningMode.JapaneseToVietnamese);
+                Assert.AreEqual("にじ", LearningSession.EligibleItems[0].Reading);
+                Assert.IsNull(LearningSession.EligibleItems[1].Reading);
+                LearningSession.Select(report, LearningMode.EnglishToVietnamese);
+                Assert.IsNull(LearningSession.EligibleItems[0].Reading);
+                LearningSession.Clear();
+            }
+        }
+
+        [TestCase(5)]
+        [TestCase("に\nじ")]
+        [TestCase("し\u3099")]
+        public void InvalidJapaneseReadingWarnsButPackLoads(object value)
+        {
+            using (var b = new TestPackBuilder())
+            {
+                var item = b.AddItem("ready", "Rainbow", "虹", "Cầu vồng");
+                item["extensions"] = new Dictionary<string, object> { { "japanese_reading", value } };
+                LogAssert.Expect(LogType.Warning, "items[0].extensions.japanese_reading ignored: invalid reading.");
+                var result = ContentPackReader.Load(b.Write());
+                Assert.AreEqual(PackLoadState.Valid, result.State, string.Join("\n", result.Errors));
+                Assert.IsNull(result.Pack.Items[0].JapaneseReading);
+            }
+        }
+
+        [Test]
+        public void LongJapaneseReadingWarnsButPackLoads()
+        {
+            using (var b = new TestPackBuilder())
+            {
+                var item = b.AddItem("ready", "Rainbow", "虹", "Cầu vồng");
+                item["extensions"] = new Dictionary<string, object> { { "japanese_reading", new string('あ', 65) } };
+                LogAssert.Expect(LogType.Warning, "items[0].extensions.japanese_reading ignored: invalid reading.");
+                var result = ContentPackReader.Load(b.Write());
+                Assert.AreEqual(PackLoadState.Valid, result.State, string.Join("\n", result.Errors));
+                Assert.IsNull(result.Pack.Items[0].JapaneseReading);
+            }
+        }
+
         [Test]
         public void ValidPackKeepsIdentityAndUnicode()
         {

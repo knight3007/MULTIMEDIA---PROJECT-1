@@ -22,6 +22,8 @@ namespace MP1.Game
         [SerializeField] TMP_Text packText, countText, explainText, statusText, previewClue, previewAnswer, previewCaption;
         [SerializeField] Button[] difficultyButtons, hintButtons, answerButtons, targetButtons;
         [SerializeField] Button startButton, nextSampleButton;
+        [SerializeField] Button customButton;
+        [SerializeField] GameObject customPanel;
 
         public GameConfig Config { get; private set; }
         public GameCompatibility.Result Compat { get; private set; }
@@ -41,6 +43,8 @@ namespace MP1.Game
             for (int i = 0; i < targetButtons.Length; i++) { var t = (TargetingMode)i; targetButtons[i].onClick.AddListener(() => SetTargeting(t)); }
             startButton.onClick.AddListener(StartGame);
             nextSampleButton.onClick.AddListener(() => { sampleIndex++; Refresh(); });
+            if (customButton != null) customButton.onClick.AddListener(() => { customPanel.SetActive(!customPanel.activeSelf); customButton.GetComponentInChildren<TMP_Text>().text = customPanel.activeSelf ? "Tuỳ chỉnh ▴" : "Tuỳ chỉnh ▾"; });
+            if (Config.Difficulty == Difficulty.Expert && customPanel != null) customPanel.SetActive(true);
             Refresh();
             EventSystem.current.SetSelectedGameObject(startButton.interactable ? startButton.gameObject : difficultyButtons[(int)Config.Difficulty].gameObject);
             // Verification runs (-g006Play) go straight on unless -g007Hold keeps this screen for a capture.

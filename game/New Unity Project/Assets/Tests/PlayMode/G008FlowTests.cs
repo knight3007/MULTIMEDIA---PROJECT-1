@@ -24,12 +24,14 @@ namespace MP1.Tests
         {
             Dir = Path.Combine(Path.GetTempPath(), "mp1_playmode_history_" + System.Guid.NewGuid().ToString("N"));
             MeteorDefenseController.HistoryPathOverride = Path.Combine(Dir, "sessions_v1.jsonl");
+            MasteryStore.PathOverride = Path.Combine(Dir, "mastery_v1.json");
         }
 
         [OneTimeTearDown]
         public void Clean()
         {
             MeteorDefenseController.HistoryPathOverride = null;
+            MasteryStore.PathOverride = null;
             if (Directory.Exists(Dir)) Directory.Delete(Dir, true);
         }
     }
@@ -106,6 +108,19 @@ namespace MP1.Tests
         }
 
         [UnityTest]
+        public IEnumerator ResultsLibraryButtonReturnsToLibrary()
+        {
+            yield return StartGame(LearningMode.EnglishToVietnamese, Short(2, 2), minActive: 2);
+            foreach (var meteor in G.Active.ToArray()) Kill(meteor);
+            float until = Time.realtimeSinceStartup + 3f;
+            while (!G.EndPanelVisible && Time.realtimeSinceStartup < until) yield return null;
+            Assert.IsTrue(G.EndPanelVisible);
+            Object.FindObjectsByType<Button>().Single(b => b.name == "EndLibrary").onClick.Invoke();
+            yield return null; yield return null;
+            Assert.AreEqual("VocabularyLibrary", SceneManager.GetActiveScene().name);
+        }
+
+        [UnityTest]
         public IEnumerator PauseFreezesTheWaveTransition()
         {
             yield return StartGame(LearningMode.EnglishToVietnamese, Short(4, 2, wavePause: 1f), minActive: 2);
@@ -159,6 +174,11 @@ namespace MP1.Tests
             var review = Object.FindObjectsByType<Button>().Single(x => x.name == "EndReview");
             Assert.IsTrue(review.interactable);
             var pack = LearningSession.Pack;
+            Assert.IsTrue(MasteryStore.IsWeak(pack.PackId, b.Item.ItemId, LearningModes.Id(LearningMode.EnglishToVietnamese)), "missed word becomes explicitly weak");
+            Assert.IsFalse(MasteryStore.IsWeak(pack.PackId, a.Item.ItemId, LearningModes.Id(LearningMode.EnglishToVietnamese)), "typo alone does not change mastery");
+            StringAssert.Contains(b.Item.Meaning, G.ResultsText());
+            Assert.IsTrue(Object.FindObjectsByType<Button>().Any(x => x.name == "EndLibrary"));
+            Assert.IsTrue(Object.FindObjectsByType<Button>().Any(x => x.name == "Replay"));
             review.onClick.Invoke();
             yield return null; yield return null;
             var preview = Object.FindFirstObjectByType<VocabularyPreviewController>();
@@ -168,6 +188,7 @@ namespace MP1.Tests
             Assert.AreSame(pack, LearningSession.Pack);
             Assert.AreEqual(LearningMode.EnglishToVietnamese, LearningSession.Mode);
             Assert.AreEqual(GameEntry.SetupScene, Object.FindFirstObjectByType<SceneNav>().BackScene);
+            Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None).Single(b => b.name == "PlayAfterReview").gameObject.activeSelf);
             Assert.IsNull(VocabularyPreviewController.ReviewItemIds, "filter consumed once");
         }
 

@@ -47,8 +47,8 @@ namespace MP1.Game
         /// <summary>Shows this meteor's own draft: full word as typed, or the puzzle with typed units in its blanks.</summary>
         public void SetDraft(string draft)
         {
-            if (Puzzle != null) Answer.text = "<noparse>" + Puzzle.Display(draft) + "</noparse>";
-            else Answer.text = string.IsNullOrEmpty(draft) ? "…" : "<noparse>" + draft + "</noparse>▏";
+            if (Puzzle != null) Answer.text = "<color=#83E2B1><noparse>" + Puzzle.Display(draft) + "</noparse></color>";
+            else Answer.text = string.IsNullOrEmpty(draft) ? "…" : "<color=#83E2B1><noparse>" + draft + "</noparse></color>▏";
             Fit(Answer, AnswerBg);
             Paint();
         }

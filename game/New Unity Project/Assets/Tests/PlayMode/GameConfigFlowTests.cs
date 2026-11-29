@@ -129,6 +129,25 @@ namespace MP1.Tests
         }
 
         [UnityTest]
+        public IEnumerator PresetCardsKeepExistingDifficultyValuesAndCustomOptionsCollapse()
+        {
+            LearningSession.Select(Load(V47), LearningMode.EnglishToVietnamese);
+            yield return SceneManager.LoadSceneAsync(GameEntry.SetupScene);
+            yield return null;
+            var cards = Object.FindObjectsByType<Button>().Where(b => b.name.StartsWith("Độ khó_")).ToArray();
+            Assert.AreEqual(3, cards.Length);
+            Assert.IsNull(GameObject.Find("CustomOptions"), "advanced choices start collapsed");
+            Setup.SetDifficulty(Difficulty.Easy);
+            Assert.AreEqual(5, Setup.Config.StartingHp);
+            Setup.SetDifficulty(Difficulty.Normal);
+            Assert.AreEqual(4, Setup.Config.StartingHp);
+            Setup.SetDifficulty(Difficulty.Hard);
+            Assert.AreEqual(3, Setup.Config.StartingHp);
+            Object.FindObjectsByType<Button>().Single(b => b.name == "CustomToggle").onClick.Invoke();
+            Assert.IsNotNull(GameObject.Find("CustomOptions"));
+        }
+
+        [UnityTest]
         public IEnumerator SetupBlocksFixturesAndMissingSelectionWithAReason()
         {
             LearningSession.Clear();

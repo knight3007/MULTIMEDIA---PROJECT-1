@@ -39,6 +39,7 @@ namespace MP1.Game
         [SerializeField] TMP_InputField input;
         [SerializeField] TMP_Text scoreText, progressText, headerText, modeText, toastText, endTitle, endStats, errorText, menuLabel, helpText, waveText, comboText, waveBanner;
         [SerializeField] RectTransform hpRow;
+        [SerializeField] Image accuracyRing;
         [SerializeField] GameObject pausePanel, endPanel, errorPanel;
         [SerializeField] Button pauseButton, backButton, resumeButton, restartButton, menuButton, endReplay, endLibrary, endMenu, errorLibrary, endReview;
 
@@ -106,7 +107,9 @@ namespace MP1.Game
 
             foreach (var it in GameCompatibility.Check(LearningSession.EligibleItems, config, Mode).Usable) items[it.ItemId] = it;
             seed = Mathf.RoundToInt(DevArgs.GetFloat(DevCommandLine.Args, "-g006Seed", System.Environment.TickCount & 0x7fffffff));
-            Deck = new VocabularyDeck(items.Keys, seed, config.ItemsPerWave, config.SessionSpawns);
+            var weak = new List<string>();
+            foreach (var id in items.Keys) if (MasteryStore.IsWeak(LearningSession.Pack.PackId, id, LearningModes.Id(Mode))) weak.Add(id);
+            Deck = new VocabularyDeck(items.Keys, seed, config.ItemsPerWave, config.SessionSpawns, weak);
             Session = new MeteorDefenseSession(config);
             sfx = gameObject.AddComponent<AudioSource>(); sfx.playOnAwake = false; sfx.volume = 0.35f;
             speech = gameObject.AddComponent<AudioSource>(); speech.playOnAwake = false; speech.volume = 1f;
@@ -159,7 +162,7 @@ namespace MP1.Game
             endReplay.onClick.AddListener(Restart);
             if (endReview != null) endReview.onClick.AddListener(OpenReview);
             endLibrary.onClick.AddListener(() => Leave("VocabularyLibrary"));
-            endMenu.onClick.AddListener(() => Leave(SceneNav.MainMenu));
+            endMenu.onClick.AddListener(() => Leave("VocabularyLibrary"));
             errorLibrary.onClick.AddListener(() => Leave("VocabularyLibrary"));
         }
 
@@ -264,7 +267,7 @@ namespace MP1.Game
                 if (damageRoutine != null) StopCoroutine(damageRoutine);
                 damageRoutine = StartCoroutine(DamageFeedback());
                 if (breachClip) sfx.PlayOneShot(breachClip, 0.4f);
-                Toast($"“{m.Item.Meaning}” chạm phòng tuyến · −1 HP · đáp án: {m.Item.SourceText}", new Color32(240, 180, 106, 255));
+                Toast($"“{m.Item.Meaning}” chạm phòng tuyến · −1 HP · đáp án: {m.Item.SourceText}{(m.Item.Reading != null ? $" ({m.Item.Reading})" : "")}", new Color32(240, 180, 106, 255));
                 Debug.Log($"G006_EVENT breach meteor={m.Id} item={m.Item.ItemId} hp={Session.Hp}");
                 RefreshHud();
             }
@@ -342,6 +345,7 @@ namespace MP1.Game
             if (step.Error)
             {
                 m.FlashWrong(0.35f);
+                m.Shake(0.12f);
                 Session.RegisterTypo(m.Id);
                 if (hitClip) sfx.PlayOneShot(hitClip, 0.15f);
                 Debug.Log($"G007_COMBAT miss meteor={m.Id}");
@@ -380,6 +384,7 @@ namespace MP1.Game
             if (Accepts(m, text)) return Resolve(m);
             Session.RegisterWrong(m.Id);
             m.FlashWrong();
+            m.Shake(0.12f);
             if (hitClip) sfx.PlayOneShot(hitClip, 0.25f);
             Toast($"Chưa đúng với “{m.Item.Meaning}” · sửa chữ sai rồi gõ tiếp", new Color32(255, 155, 155, 255));
             Debug.Log($"G006_EVENT wrong meteor={m.Id} item={m.Item.ItemId}");
@@ -434,7 +439,7 @@ namespace MP1.Game
             laser.transform.localScale = new Vector3(width, d.magnitude / laserSprite.bounds.size.y, 1f);
             laser.enabled = true;
             burst.transform.position = to;
-            burst.Emit(MotionSettings.Reduced ? 2 : 5);
+            if (!MotionSettings.Reduced) burst.Emit(5);
             for (float t = 0; t < life; t += Time.deltaTime) { laser.color = new Color(1, 1, 1, 1 - t / life); yield return null; }
             laser.enabled = false;
         }
@@ -449,7 +454,7 @@ namespace MP1.Game
             yield return new WaitForSeconds(0.08f);
             if (destroyClip) sfx.PlayOneShot(destroyClip, speech != null && speech.isPlaying ? 0.12f : 0.3f);
             burst.transform.position = to;
-            burst.Emit(MotionSettings.Reduced ? 10 : 40);
+            if (!MotionSettings.Reduced) { burst.Emit(40); StartCoroutine(HitShake()); }
             StartCoroutine(Popup($"+{points}", to));
             background.Pulse();
             m.gameObject.SetActive(false);
@@ -543,16 +548,16 @@ namespace MP1.Game
 
         void MenuFromPause()
         {
-            if (!menuConfirm) { menuConfirm = true; menuLabel.text = "Nhấn lần nữa để bỏ ván và về Menu"; return; }
+            if (!menuConfirm) { menuConfirm = true; menuLabel.text = "Nhấn lần nữa để bỏ ván và về Thư viện"; return; }
             Session?.Abandon();
             SaveHistory(); // spec §6: abandoned sessions are recorded as abandoned
-            Leave(SceneNav.MainMenu);
+            Leave("VocabularyLibrary");
         }
 
         /// <summary>Visible Back: during play it pauses instead of ending the session; after the end it returns to the library.</summary>
         void Back()
         {
-            if (Session == null || Session.IsOver) { Leave(GameEntry.SetupScene); return; }
+            if (Session == null || Session.IsOver) { Leave("VocabularyLibrary"); return; }
             if (Session.State == SessionState.Playing) Pause();
         }
 
@@ -575,6 +580,11 @@ namespace MP1.Game
             if (!win && loseClip) sfx.PlayOneShot(loseClip, 0.5f);
             endTitle.text = win ? "<color=#83E2B1>CHIẾN THẮNG</color>" : "<color=#FF9B9B>PHÒNG TUYẾN THẤT THỦ</color>";
             endStats.text = ResultsText();
+            if (accuracyRing != null) StartCoroutine(AnimateAccuracy(Session.WordAccuracy.HasValue ? (float)Session.WordAccuracy.Value : 0f));
+            if (GetComponent<MeteorDefenseDevBot>() == null)
+                foreach (var kv in Session.Items) if (kv.Value.Missed > 0)
+                    try { MasteryStore.Mark(LearningSession.Pack.PackId, kv.Key, LearningModes.Id(Mode), false); }
+                    catch (System.Exception ex) { Debug.LogWarning("Mastery save: " + ex.Message); }
             var weak = WeakItemIds();
             if (endReview != null)
             {
@@ -582,7 +592,7 @@ namespace MP1.Game
                 endReview.GetComponentInChildren<TMP_Text>().text = weak.Count > 0 ? $"Ôn {weak.Count} từ cần ôn" : "Không có từ cần ôn";
             }
             endPanel.SetActive(true);
-            EventSystem.current.SetSelectedGameObject(endReplay.gameObject);
+            EventSystem.current.SetSelectedGameObject(endReview != null && endReview.interactable ? endReview.gameObject : endReplay.gameObject);
             RefreshHud();
             SaveHistory();
             Debug.Log($"G006_SESSION end state={Session.State} score={Session.Score} correct={Session.Correct} wrong={Session.WrongAttempts} missed={Session.Missed} hp={Session.Hp} maxCombo={Session.MaxCombo} typos={Session.Typos} hits={Session.HitUnits} waves={Session.WavesStarted}/{Session.WaveCount} usable={items.Count} seen={Session.UniqueSeen} uniqueCorrect={Session.UniqueCorrect} review={Session.ReviewCount} seconds={Session.ActiveSeconds:F1} speeches={SpeechesStarted} speechReplaced={speechSlot?.Replaced} speechDropped={speechSlot?.Dropped} history={(HistoryError ?? "ok")}");
@@ -603,10 +613,10 @@ namespace MP1.Game
                 $"Từ vựng: gặp <b>{s.UniqueSeen} / {items.Count}</b> ({Percent(MeteorDefenseSession.Coverage(s.UniqueSeen, items.Count))}) · trả lời đúng <b>{s.UniqueCorrect}</b> · cần ôn <b>{s.ReviewCount}</b>" +
                 (items.Count > config.SessionSpawns ? $" <size=80%>(pack lớn hơn ván {config.SessionSpawns} lượt)</size>\n" : "\n") +
                 $"<size=80%><color=#B8C9D5>{LearningModes.Label(Mode)} · {GameLabels.Summary(config)}</color></size>\n";
-            var weak = WeakItemIds();
-            if (weak.Count == 0) return text + "<size=85%>Không có từ cần ôn.</size>";
+            var missed = WeakItemIds().FindAll(id => s.Items[id].Missed > 0);
+            if (missed.Count == 0) return text + "<size=85%>Không có từ bỏ lỡ.</size>";
             var parts = new List<string>();
-            foreach (var id in weak)
+            foreach (var id in missed)
             {
                 if (parts.Count == 8) break;
                 var r = s.Items[id];
@@ -614,10 +624,11 @@ namespace MP1.Game
                 if (r.Missed > 0) why.Add($"lỡ ×{r.Missed}");
                 if (r.WrongEnter > 0) why.Add($"Enter sai ×{r.WrongEnter}");
                 if (r.Typos > 0) why.Add($"gõ sai {r.Typos}");
-                parts.Add($"{items[id].SourceText} ({string.Join(", ", why)})");
+                var item = items[id];
+                parts.Add($"{item.SourceText}{(string.IsNullOrEmpty(item.Reading) ? "" : $" [{item.Reading}]")} — {item.Meaning} ({string.Join(", ", why)})");
             }
-            string more = weak.Count > parts.Count ? $" +{weak.Count - parts.Count}" : "";
-            return text + $"<size=85%>Từ cần ôn ({weak.Count}): <noparse>{string.Join(" · ", parts)}</noparse>{more}</size>";
+            string more = missed.Count > parts.Count ? $" +{missed.Count - parts.Count}" : "";
+            return text + $"<size=85%>Từ bỏ lỡ ({missed.Count}): <noparse>{string.Join(" · ", parts)}</noparse>{more}</size>";
         }
 
         /// <summary>Missed, wrong Enter or mistyped items (owner O3), each once, in first-seen order of the session.</summary>
@@ -656,6 +667,40 @@ namespace MP1.Game
             if (waveBanner == null) return;
             waveBanner.text = $"ĐỢT {wave} / {Session.WaveCount}" + (wave > 1 ? "\n<size=50%>thiên thạch rơi nhanh hơn</size>" : "");
             waveBanner.gameObject.SetActive(true);
+            StartCoroutine(FadeWaveBanner());
+        }
+
+        IEnumerator FadeWaveBanner()
+        {
+            if (MotionSettings.Reduced) yield break;
+            waveBanner.alpha = 0f;
+            for (float t = 0; t < 0.2f; t += Time.unscaledDeltaTime) { waveBanner.alpha = t / 0.2f; yield return null; }
+            waveBanner.alpha = 1f;
+            yield return new WaitForSecondsRealtime(0.6f);
+            for (float t = 0; t < 0.25f; t += Time.unscaledDeltaTime) { waveBanner.alpha = 1f - t / 0.25f; yield return null; }
+            waveBanner.alpha = 0f;
+        }
+
+        IEnumerator AnimateAccuracy(float value)
+        {
+            accuracyRing.fillAmount = MotionSettings.Reduced ? value : 0f;
+            if (MotionSettings.Reduced) yield break;
+            for (float t = 0; t < 0.5f; t += Time.unscaledDeltaTime) { accuracyRing.fillAmount = value * Mathf.Clamp01(t / 0.5f); yield return null; }
+            accuracyRing.fillAmount = value;
+        }
+
+        IEnumerator HitShake()
+        {
+            var cam = Camera.main;
+            if (cam == null) yield break;
+            Vector3 home = cam.transform.position;
+            for (float t = 0; t < 0.08f; t += Time.unscaledDeltaTime)
+            {
+                if (MotionSettings.Reduced) break;
+                cam.transform.position = home + (Vector3)(Random.insideUnitCircle * 0.06f);
+                yield return null;
+            }
+            cam.transform.position = home;
         }
 
         // ---------- HUD and visuals ----------

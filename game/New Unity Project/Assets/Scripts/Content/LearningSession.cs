@@ -7,7 +7,7 @@ namespace MP1.Content
     {
         public string PackId, ItemId, Status;
         public long PackVersion;
-        public string SourceText, Meaning;
+        public string SourceText, Meaning, Reading;
         public MediaAsset Image, Audio;      // shared image; audio of the selected language only
         public bool GameplayEligible;        // false only for explicitly requested review previews
     }
@@ -41,7 +41,7 @@ namespace MP1.Content
                 var li = new LearningItem
                 {
                     PackId = report.Pack.PackId, PackVersion = report.Pack.PackVersion, ItemId = it.ItemId, Status = it.Status,
-                    SourceText = it.SourceText(mode), Meaning = it.Vietnamese, Image = it.Image, Audio = it.AudioFor(mode),
+                    SourceText = it.SourceText(mode), Meaning = it.Vietnamese, Reading = mode == LearningMode.JapaneseToVietnamese ? it.JapaneseReading : null, Image = it.Image, Audio = it.AudioFor(mode),
                     GameplayEligible = ir.EligibleFor(mode)
                 };
                 (li.GameplayEligible ? EligibleItems : PreviewOnlyItems).Add(li);

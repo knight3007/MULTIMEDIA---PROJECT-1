@@ -30,7 +30,7 @@ namespace MP1.Tests
         FakeRunner fake;
         static ProcResult Ok(string text = "") => new ProcResult { Stdout = text };
         static Button Button(string name) => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b => b.name == name);
-        static TMP_Text Label(string name) => UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t => t.name == name);
+        static TMP_Text Label(string name) => UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None).Single(t => t.name == name);
         [SetUp] public void SetUp()
         {
             root = Path.Combine(Path.GetTempPath(), "g009-flow-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
@@ -58,11 +58,18 @@ namespace MP1.Tests
             yield return WaitUntil(() => Label("ImportStatus").text.Contains("Không tìm thấy Docker"));
             Assert.IsFalse(Button("ImportExcel").interactable);
         }
+        [UnityTest] public IEnumerator LibraryKeepsImportWhenDockerDesktopIsIdle()
+        {
+            fake.Results.Enqueue(new ProcResult { ExitCode = 1, Stderr = "daemon not running" });
+            yield return SceneManager.LoadSceneAsync("VocabularyLibrary");
+            yield return WaitUntil(() => Label("ImportStatus").text.Contains("AI đang tắt"));
+            Assert.IsTrue(Button("ImportExcel").interactable);
+        }
         [UnityTest] public IEnumerator LibraryVisitOnlyChecksDockerPrerequisites()
         {
             fake.Results.Enqueue(Ok("1")); fake.Results.Enqueue(Ok("image"));
             yield return SceneManager.LoadSceneAsync("VocabularyLibrary");
-            yield return WaitUntil(() => Label("ImportStatus").text == "Docker sẵn sàng để nhập Excel.");
+            yield return WaitUntil(() => Label("ImportStatus").text == "Có thể nhập Excel.");
             Assert.AreEqual(2, fake.Calls.Count);
             Assert.IsFalse(fake.Calls.Any(c => c.Contains("run")));
         }
@@ -104,6 +111,29 @@ namespace MP1.Tests
             Button("FreeRam").onClick.Invoke();
             yield return WaitUntil(() => Label("JobLog").text.Contains("Đã tắt AI"));
             CollectionAssert.AreEqual(new[] { "desktop", "stop" }, fake.Calls.Last());
+        }
+        [UnityTest] public IEnumerator JobDefaultsToProgressAndTogglesClippedLog()
+        {
+            yield return SceneManager.LoadSceneAsync("PipelineJob");
+            yield return null;
+            var scroll = UnityEngine.Object.FindFirstObjectByType<ScrollRect>(FindObjectsInactive.Include);
+            Assert.IsNotNull(scroll);
+            Assert.IsFalse(scroll.gameObject.activeSelf);
+            Assert.IsNotNull(scroll.viewport.GetComponent<RectMask2D>());
+            Button("ToggleLog").onClick.Invoke();
+            Assert.IsTrue(scroll.gameObject.activeSelf);
+            Assert.IsFalse(Label("JobProgress").gameObject.activeSelf);
+            Button("ToggleLog").onClick.Invoke();
+            Assert.IsFalse(scroll.gameObject.activeSelf);
+        }
+        [UnityTest] public IEnumerator MainMenuImportOpensExcel()
+        {
+            fake.OnRun = args => Ok("1");
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null; // let MainMenuController.Start wire the listeners
+            Button("Library").onClick.Invoke();
+            yield return WaitUntil(() => SceneManager.GetActiveScene().name == "ImportExcel");
+            Assert.AreEqual("ImportExcel", SceneManager.GetActiveScene().name);
         }
         [UnityTest] public IEnumerator JobReconnectsRunsAndCanResumeAfterFailure()
         {
@@ -163,7 +193,8 @@ namespace MP1.Tests
             yield return WaitUntil(() => Button("PlayNowEN").interactable, 6f);
             Assert.IsFalse(UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b => b.name == "ReviewPack"));
             Button("PlayNowEN").onClick.Invoke();
-            yield return WaitUntil(() => SceneManager.GetActiveScene().name == "GameSetup");
+            yield return WaitUntil(() => SceneManager.GetActiveScene().name == "VocabularyPreview");
+            Assert.IsTrue(Button("PlayAfterReview").interactable);
             Assert.IsTrue(LearningSession.IsPartial);
             Assert.AreEqual("running", PipelineServices.Jobs().Load(job.job_id).state, "leaving the job screen never stops the job");
             Assert.IsFalse(fake.Calls.Any(c => c.Count > 0 && (c[0] == "stop" || c[0] == "rm")));

@@ -26,6 +26,9 @@ namespace MP1.Library
             public PackLoadResult Load;
             public PackReport Report;
             public double LoadMs;
+            public string DisplayName;
+            public bool Imported;
+            public System.DateTime Created;
         }
 
         [SerializeField] RectTransform listContent;
@@ -36,14 +39,29 @@ namespace MP1.Library
         [SerializeField] TMP_InputField pathInput;
         [SerializeField] Button importButton, activeJobButton, promoteButton;
         [SerializeField] TMP_Text importStatus;
+        [SerializeField] Sprite[] planetSprites;
+        [SerializeField] GameObject detailDrawer, drawerActions, drawerPlanet;
+        [SerializeField] Image rescanSpinner;
+        [SerializeField] AudioClip moveSound, lockSound;
+        AudioSource sfx;
+        int focusIndex;
+        Button backButton;
+        float scanShownUntil;
+        [SerializeField] Image formingPlanet, formingRing;
+        [SerializeField] Button learnButton, playButton;
+        [SerializeField] Image detailPlanet;
+        [SerializeField] Sprite routeDot;
+        LearningMode drawerMode = LearningMode.EnglishToVietnamese;
+        readonly List<GameObject> lines = new List<GameObject>();
+        float nextJobRefresh;
 
+        static Sprite lineSprite;
+        static Sprite LineSprite => lineSprite != null ? lineSprite : lineSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
         public static readonly Color RowColor = new Color32(16, 40, 60, 255);
         public static readonly Color SelectedRowColor = new Color32(22, 98, 122, 255);
         public static List<Entry> Cache { get; private set; }
         /// <summary>Owner choice (G-004-R1): hide broken/unusable packs by default instead of deleting run evidence.</summary>
         public static bool ShowAll;
-        /// <summary>Set by Main Menu "Chơi game": the library is the pack + language step before Meteor Defense.</summary>
-        public static bool OpenedForPlay;
         public static string SelectAfterRescan;
         public static void InvalidateCache() => Cache = null;
         public static bool IsFixture(Entry e) => PackAudience.IsDeveloperFixture(e.Load.Pack, e.ManifestPath);
@@ -77,7 +95,7 @@ namespace MP1.Library
         static Entry LoadEntry(string manifest)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var e = new Entry { ManifestPath = manifest, Load = ContentPackReader.Load(manifest) };
+            var e = new Entry { ManifestPath = manifest, Load = ContentPackReader.Load(manifest), Created = File.Exists(manifest) ? File.GetLastWriteTimeUtc(manifest) : default };
             if (e.Load.Ok) e.Report = PackEligibility.Evaluate(e.Load.Pack);
             e.LoadMs = sw.Elapsed.TotalMilliseconds;
             return e;
@@ -88,15 +106,19 @@ namespace MP1.Library
             importButton.onClick.AddListener(() => SceneNav.Load("ImportExcel"));
             activeJobButton.onClick.AddListener(() => SceneNav.Load("PipelineJob"));
             promoteButton.onClick.AddListener(() => { if (selected != null) { PackReviewController.ManifestPath = selected.ManifestPath; SceneNav.Load("PackReview"); } });
-            englishButton.onClick.AddListener(() => OpenPreview(LearningMode.EnglishToVietnamese, false));
-            japaneseButton.onClick.AddListener(() => OpenPreview(LearningMode.JapaneseToVietnamese, false));
+            englishButton.onClick.AddListener(() => SetDrawerMode(LearningMode.EnglishToVietnamese));
+            japaneseButton.onClick.AddListener(() => SetDrawerMode(LearningMode.JapaneseToVietnamese));
+            learnButton.onClick.AddListener(() => OpenPreview(drawerMode, false));
+            playButton.onClick.AddListener(() => PlayGame(drawerMode));
             reviewButton.onClick.AddListener(() => OpenPreview(LearningMode.EnglishToVietnamese, true));
             openButton.onClick.AddListener(OpenTypedPath);
-            rescanButton.onClick.AddListener(() => { Cache = null; StartScan(); });
+            rescanButton.onClick.AddListener(() => { if (scan != null || Time.unscaledTime < scanShownUntil) return; Cache = null; StartScan(); });   // one scan at a time
             showAllButton.onClick.AddListener(() => { ShowAll = !ShowAll; ShowList(); });
             playEnglishButton.onClick.AddListener(() => PlayGame(LearningMode.EnglishToVietnamese));
             playJapaneseButton.onClick.AddListener(() => PlayGame(LearningMode.JapaneseToVietnamese));
             rowTemplate.gameObject.SetActive(false);
+            backButton = GameObject.Find("BackButton")?.GetComponent<Button>();
+            foreach (var b in NavButtons()) if (b != null) b.navigation = new Navigation { mode = Navigation.Mode.None };   // arrows follow the screen map in Navigate()
             dropHint.text = $"Thư mục pack của người dùng: <noparse>{Path.Combine(Application.persistentDataPath, "ContentPacks")}</noparse>";
             if (Cache == null) StartScan(); else ShowList();
             ShowDetail(selected);
@@ -105,18 +127,22 @@ namespace MP1.Library
 
         async void CheckImport()
         {
-            importStatus.text = "Đang kiểm tra Docker…";
+            importStatus.text = "Đang kiểm tra khả năng nhập Excel…";
             var env = await PipelineServices.Bridge().CheckEnvironment();
             if (!this) return;
-            importButton.interactable = env.Ok;
-            importStatus.text = env.Ok ? "Docker sẵn sàng để nhập Excel." : env.Reason;
+            // D-069: Docker Desktop is off while idle; ImportExcel starts it on demand, so that state must not block import.
+            bool idle = env.Reason == DockerBridge.DesktopNotRunning;
+            importButton.interactable = env.Ok || idle;
+            importStatus.text = env.Ok ? "Có thể nhập Excel." : idle ? "Có thể nhập Excel · AI đang tắt, sẽ tự bật khi nhập." : env.Reason; // the reason tells the player what to fix (e.g. install Docker)
             Debug.Log($"G009_ENV ok={env.Ok} reason={env.Reason}"); // build verification: which prerequisite is missing
             activeJobButton.interactable = PipelineServices.Jobs().Active() != null;
+            UpdateJobPlanet();
         }
 
         void StartScan()
         {
-            listState.text = "Đang tìm và kiểm tra Content Pack…";
+            listState.text = "Đang quét bộ từ…";
+            scanShownUntil = Time.unscaledTime + 0.9f;   // keep the loading state visible long enough to read, even for a fast scan
             ClearRows();
             var roots = SearchRoots();
             string auto = DevArgs.Get(DevCommandLine.Args, "-g004Pack");
@@ -134,6 +160,29 @@ namespace MP1.Library
 
         void Update()
         {
+            bool loading = scan != null || Time.unscaledTime < scanShownUntil;
+            if (rescanSpinner != null)
+            {
+                rescanSpinner.gameObject.SetActive(loading);
+                if (loading && !MotionSettings.Reduced) rescanSpinner.transform.Rotate(0, 0, -360f * Time.unscaledDeltaTime);
+            }
+            if (loading && rescanButton.GetComponent<ButtonFx>() is ButtonFx fx) fx.Pulse();   // shimmer runs inside the button while scanning
+            SetLabel(rescanButton, loading ? "      Đang quét…" : "Quét lại");
+            if (Time.unscaledTime >= nextJobRefresh) { nextJobRefresh = Time.unscaledTime + 1f; UpdateJobPlanet(); }
+            if (formingPlanet != null && formingPlanet.gameObject.activeSelf)
+                formingPlanet.transform.localScale = Vector3.one * (MotionSettings.Reduced ? 1f : 1f + 0.04f * Mathf.Sin(Time.unscaledTime * 3f));
+            // Owner R7c: arrows scan the chart (focus + tick), Enter locks the focused planet, Enter again opens its flashcards.
+            // Only while focus is on the chart, so arrows still walk the buttons when one of them has focus.
+            var current = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            bool onChart = current == null || current.GetComponent<PlanetNode>() != null;
+            bool onNav = current != null && current.GetComponent<Button>() is Button cb && System.Array.IndexOf(NavButtons(), cb) >= 0;
+            if (!pathInput.isFocused && (onChart || onNav))
+            {
+                var d = Input.GetKeyDown(KeyCode.UpArrow) ? Vector2Int.up : Input.GetKeyDown(KeyCode.DownArrow) ? Vector2Int.down
+                      : Input.GetKeyDown(KeyCode.LeftArrow) ? Vector2Int.left : Input.GetKeyDown(KeyCode.RightArrow) ? Vector2Int.right : Vector2Int.zero;
+                if (d != Vector2Int.zero) Navigate(current, d);
+                if (current == null && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) Confirm();   // a focused row gets Enter through Submit instead
+            }
             if (scan != null && scan.IsCompleted)
             {
                 Cache = scan.IsFaulted ? new List<Entry>() : scan.Result;
@@ -152,6 +201,9 @@ namespace MP1.Library
             if (opening != null && opening.IsCompleted)
             {
                 var e = opening.Result;
+                var jobs = PipelineServices.Jobs().All();
+                e.DisplayName = DisplayName(e, jobs, PipelineServices.OutputRoot);
+                e.Imported = ImportFor(e, jobs, PipelineServices.OutputRoot) != null;
                 opening = null;
                 if (!Cache.Exists(c => string.Equals(c.ManifestPath, e.ManifestPath, System.StringComparison.OrdinalIgnoreCase))) Cache.Insert(0, e);
                 ShowList();
@@ -166,6 +218,7 @@ namespace MP1.Library
             var e = Cache.Find(c => string.Equals(c.ManifestPath, m, System.StringComparison.OrdinalIgnoreCase));
             if (e == null) return;
             Select(e);
+            OpenDrawer();   // -g004Pack: show the selected pack like a click would
             string preview = DevArgs.Get(DevCommandLine.Args, "-g004Preview");
             var mode = string.Equals(DevArgs.Get(DevCommandLine.Args, "-g004Mode"), "JA", System.StringComparison.OrdinalIgnoreCase) ? LearningMode.JapaneseToVietnamese : LearningMode.EnglishToVietnamese;
             if (preview != null && e.Report != null) OpenPreview(mode, preview == "review");
@@ -184,6 +237,8 @@ namespace MP1.Library
         void ClearRows()
         {
             foreach (var r in rows) Destroy(r.gameObject);
+            foreach (var line in lines) Destroy(line);
+            lines.Clear();
             rows.Clear();
             rowEntries.Clear();
         }
@@ -192,29 +247,202 @@ namespace MP1.Library
         {
             ClearRows();
             if (Cache == null) return;
-            int usable = Cache.FindAll(Usable).Count, hidden = Cache.Count - usable;
-            SetLabel(showAllButton, ShowAll ? "Chỉ hiện pack dùng được" : $"Hiện cả pack lỗi / chưa sẵn sàng / kiểm thử ({hidden})");
-            listState.text = Cache.Count == 0 ? "Chưa có Content Pack nào. Chép thư mục pack vào thư mục người dùng bên dưới, hoặc nhập đường dẫn."
-                : ShowAll ? $"Tất cả {Cache.Count} pack (dữ liệu thật từ manifest)."
-                : usable == 0 ? $"Chưa có pack nào dùng được cho game. {hidden} pack lỗi hoặc chưa sẵn sàng đang ẩn."
-                : $"{(OpenedForPlay ? "Chọn pack rồi bấm ▶ Chơi · " : "")}{usable} pack dùng được · {hidden} pack lỗi, chưa sẵn sàng hoặc kiểm thử đang ẩn.";
-            foreach (var e in Cache)
+            NameEntries(Cache, PipelineServices.Jobs().All(), PipelineServices.OutputRoot);
+            int usable = Cache.FindAll(Usable).Count, hidden = Cache.FindAll(e => !Usable(e) && !e.Imported).Count;
+            SetLabel(showAllButton, ShowAll ? "Chỉ hiện bộ từ sẵn sàng" : "Hiện tất cả bộ từ");
+            listState.text = Cache.Count == 0 ? "Chưa có bộ từ nào. Hãy nhập từ Excel để bắt đầu."
+                : ShowAll ? $"{Cache.Count} bộ từ"
+                : usable == 0 ? "Chưa có bộ từ nào sẵn sàng để học."
+                : $"{usable} bộ từ sẵn sàng để học.";
+            // Chart rule (owner R7): newest pack at the top, flying down the route; planet size grows with word count.
+            var ordered = new List<Entry>(Cache);
+            ordered.Sort((a, b) => b.Created != a.Created ? b.Created.CompareTo(a.Created) : string.CompareOrdinal(a.ManifestPath, b.ManifestPath));
+            foreach (var e in ordered)
             {
-                if (!ShowAll && !Usable(e) && e != selected) continue;
+                if (!ShowAll && !Usable(e) && !e.Imported && e != selected) continue;
                 var row = Instantiate(rowTemplate, listContent);
                 row.gameObject.SetActive(true);
                 row.name = "PackRow";
                 row.GetComponentInChildren<TMP_Text>().text = RowText(e);
+                int index = rows.Count;
+                var rt = (RectTransform)row.transform;
+                rt.anchoredPosition = PlanetPosition(index);
+                if (row.transform.Find("Planet") is Transform planet)
+                {
+                    var image = planet.GetComponent<Image>();
+                    image.sprite = PlanetFor(e.Load.Pack?.PackId ?? e.ManifestPath, planetSprites);
+                    image.color = Usable(e) ? Color.white : new Color(1, 1, 1, 0.4f);
+                }
                 var entry = e;
-                row.onClick.AddListener(() => Select(entry));
+                int rowIndex = index;
+                row.onClick.AddListener(() => { focusIndex = rowIndex; if (EnterHeld()) Confirm(); else { Select(entry); OpenDrawer(); Play(lockSound); } });
+                row.navigation = new Navigation { mode = Navigation.Mode.None };   // the chart handles arrows itself
+                if (row.GetComponent<PlanetNode>() is PlanetNode node) { int seed = PlanetIndex(e.Load.Pack?.PackId ?? e.ManifestPath, 997); node.Setup(PlanetSize(e), seed, seed % 3 == 0); }
                 rows.Add(row);
                 rowEntries.Add(entry);
+                if (index > 0) lines.Add(Route(PlanetPosition(index - 1) + NodeCenter, PlanetPosition(index) + NodeCenter));
             }
-            if (rows.Count > 0) EventSystem.current.SetSelectedGameObject(rows[0].gameObject);
+            listContent.sizeDelta = new Vector2(listContent.sizeDelta.x, Mathf.Max(700, rows.Count * RowStep + 80));
+            if (rows.Count > 0) EventSystem.current.SetSelectedGameObject(rows[Mathf.Max(0, rowEntries.IndexOf(selected))].gameObject);   // focus follows the locked target
             MarkSelected();
         }
 
+        public static int PlanetIndex(string packId, int count)
+        {
+            if (count <= 0) return -1;
+            unchecked { uint hash = 2166136261; foreach (char c in packId ?? "") { hash ^= c; hash *= 16777619; } return (int)(hash % count); }
+        }
+
+        public static Sprite PlanetFor(string packId, Sprite[] sprites) => sprites == null || sprites.Length == 0 ? null : sprites[PlanetIndex(packId, sprites.Length)];
+        const float RowStep = 200f;
+        static readonly Vector2 NodeCenter = new Vector2(100, -100);   // planet centre inside a PackRow
+        static Vector2 PlanetPosition(int index) => new Vector2(index % 2 == 0 ? 40 : 420, -30 - index * RowStep);   // zig-zag flight route
+
+        static float PlanetSize(Entry e) => Mathf.Lerp(104, 168, Mathf.InverseLerp(5, 60, e.Report?.Total ?? 0));
+
+        /// <summary>Dotted route between two planets; the container keeps the ConstellationLine name the tests look for.</summary>
+        GameObject Route(Vector2 from, Vector2 to)
+        {
+            var line = new GameObject("ConstellationLine", typeof(RectTransform));
+            line.transform.SetParent(listContent, false); line.transform.SetAsFirstSibling();
+            var rect = (RectTransform)line.transform; rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
+            float length = Vector2.Distance(from, to);
+            int dots = Mathf.FloorToInt(length / 22f);
+            for (int k = 1; k < dots; k++)
+            {
+                var dot = new GameObject("Dot", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                dot.transform.SetParent(line.transform, false);
+                dot.sprite = routeDot != null ? routeDot : LineSprite; dot.raycastTarget = false;
+                float t = k / (float)dots;
+                dot.color = new Color(0.35f, 0.85f, 1f, 0.18f + 0.3f * Mathf.Sin(t * Mathf.PI));   // brighter mid-route, fading into each planet's halo
+                var r = dot.rectTransform; r.anchorMin = r.anchorMax = new Vector2(0, 1); r.sizeDelta = new Vector2(7, 7);
+                r.anchoredPosition = Vector2.Lerp(from, to, t);
+            }
+            return line;
+        }
+
+        /// <summary>Arrow keys: move the scan focus along the route without locking (tick on every step).</summary>
+        public void MovePlanet(int delta)
+        {
+            if (rows.Count == 0) return;
+            int from = EventSystem.current.currentSelectedGameObject is GameObject g && rows.FindIndex(r => r.gameObject == g) is int f && f >= 0 ? f : Mathf.Max(0, rowEntries.IndexOf(selected));
+            focusIndex = Mathf.Clamp(from + delta, 0, rows.Count - 1);
+            if (focusIndex != from) Play(moveSound);
+            EventSystem.current.SetSelectedGameObject(rows[focusIndex].gameObject);
+            var scroll = listContent.GetComponentInParent<ScrollRect>();
+            if (scroll != null && rows.Count > 1) scroll.verticalNormalizedPosition = 1f - focusIndex / (float)(rows.Count - 1);
+        }
+
+        /// <summary>Enter: lock the focused planet; Enter on the planet already locked opens its flashcards.</summary>
+        public void Confirm()
+        {
+            if (rows.Count == 0) return;
+            var entry = rowEntries[Mathf.Clamp(focusIndex, 0, rows.Count - 1)];
+            if (entry == selected && learnButton.interactable) { Play(lockSound); OpenPreview(drawerMode, false); return; }
+            Select(entry);
+            OpenDrawer();
+            Play(lockSound);
+        }
+
+        Button[] NavButtons() => new[] { backButton, importButton, activeJobButton, rescanButton, englishButton, japaneseButton, learnButton, playButton };
+
+        static bool CanFocus(Button b) => b != null && b.gameObject.activeInHierarchy && b.interactable;
+
+        bool FocusFirst(params Button[] options)
+        {
+            foreach (var b in options) if (CanFocus(b)) { EventSystem.current.SetSelectedGameObject(b.gameObject); return true; }
+            return false;
+        }
+
+        bool FocusChart()
+        {
+            if (rows.Count == 0) return false;
+            focusIndex = Mathf.Clamp(focusIndex, 0, rows.Count - 1);
+            Play(moveSound);
+            EventSystem.current.SetSelectedGameObject(rows[focusIndex].gameObject);
+            return true;
+        }
+
+        /// <summary>
+        /// Owner R7d keyboard map. Chart: up/down along the route, up from the top planet to Rescan, right into the target
+        /// console. Header: Back · Import · Job left/right, down into the chart or console. Console: EN|JA over Learn over Play,
+        /// left back to the chart. Disabled or hidden buttons are skipped.
+        /// </summary>
+        public void Navigate(GameObject current, Vector2Int d)
+        {
+            if (current == null || current.GetComponent<PlanetNode>() != null)
+            {
+                int row = current == null ? -1 : rows.FindIndex(r => r.gameObject == current);
+                if (d.y > 0 && row <= 0) { FocusFirst(rescanButton, backButton); return; }
+                if (d.y != 0) { MovePlanet(-d.y); return; }
+                if (d.x > 0) FocusFirst(learnButton, englishButton, japaneseButton, playButton, importButton);
+                else FocusFirst(backButton);
+                return;
+            }
+            var c = current.GetComponent<Button>();
+            if (c == backButton) { if (d.x > 0) FocusFirst(importButton, activeJobButton); else if (d.y < 0) { if (!FocusFirst(rescanButton)) FocusChart(); } }
+            else if (c == importButton) { if (d.x < 0) FocusFirst(backButton); else if (d.x > 0) FocusFirst(activeJobButton); else if (d.y < 0) { if (!FocusFirst(englishButton, japaneseButton, learnButton, playButton)) FocusChart(); } }
+            else if (c == activeJobButton) { if (d.x < 0) FocusFirst(importButton, backButton); else if (d.y < 0) { if (!FocusFirst(japaneseButton, englishButton, learnButton, playButton)) FocusChart(); } }
+            else if (c == rescanButton) { if (d.y < 0) FocusChart(); else if (d.y > 0) FocusFirst(backButton); else if (d.x > 0) FocusFirst(englishButton, learnButton, importButton); else if (d.x < 0) FocusChart(); }
+            else if (c == englishButton) { if (d.x > 0) FocusFirst(japaneseButton); else if (d.x < 0) FocusChart(); else if (d.y < 0) FocusFirst(learnButton, playButton); else FocusFirst(importButton); }
+            else if (c == japaneseButton) { if (d.x < 0) FocusFirst(englishButton); else if (d.y < 0) FocusFirst(learnButton, playButton); else if (d.y > 0) FocusFirst(activeJobButton, importButton); }
+            else if (c == learnButton) { if (d.y > 0) FocusFirst(englishButton, japaneseButton); else if (d.y < 0) FocusFirst(playButton); else if (d.x < 0) FocusChart(); }
+            else if (c == playButton) { if (d.y > 0) FocusFirst(learnButton, englishButton, japaneseButton); else if (d.x < 0) FocusChart(); }
+        }
+
+        static bool EnterHeld() => Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+
+        void Play(AudioClip clip)
+        {
+            if (clip == null) return;
+            if (sfx == null) { sfx = gameObject.AddComponent<AudioSource>(); sfx.playOnAwake = false; sfx.volume = 0.4f; }
+            sfx.PlayOneShot(clip);
+        }
+
+        void UpdateJobPlanet()
+        {
+            var job = PipelineServices.Jobs().Active();
+            if (formingPlanet == null) return;
+            formingPlanet.gameObject.SetActive(job != null);
+            activeJobButton.interactable = job != null;
+            if (job == null) return;
+            var progress = !string.IsNullOrEmpty(PipelineServices.OutputRoot) && !string.IsNullOrEmpty(job.run_id) && DockerBridge.ValidRunDir(job.run_id)
+                ? RunProgress.Read(Path.Combine(PipelineServices.OutputRoot, job.run_id)) : null;
+            int done = progress?.DoneItems ?? 0, total = Mathf.Max(1, progress?.Total ?? job.item_count);
+            SetLabel(activeJobButton, $"Đang tạo bộ từ… {done}/{total}");
+            if (formingRing != null) formingRing.fillAmount = done / (float)total;
+        }
+
         static string Short(Entry e) => e.Load.Pack != null ? $"{e.Load.Pack.PackId.Substring(0, 13)}… v{e.Load.Pack.PackVersion}" : Path.GetFileName(Path.GetDirectoryName(e.ManifestPath));
+
+        public static string DisplayName(Entry e, List<ImportJob> jobs, string outputRoot)
+        {
+            var job = ImportFor(e, jobs, outputRoot);
+            if (job == null || string.IsNullOrEmpty(job.workbook_name)) return Short(e);
+            string name = Path.GetFileNameWithoutExtension(job.workbook_name);
+            int duplicates = jobs.FindAll(j => string.Equals(Path.GetFileNameWithoutExtension(j.workbook_name), name, System.StringComparison.OrdinalIgnoreCase)).Count;
+            return duplicates > 1 && System.DateTime.TryParse(job.started_utc, out var started)
+                ? name + " · " + started.ToLocalTime().ToString("dd/MM HH:mm") : name;
+        }
+
+        static void NameEntries(List<Entry> entries, List<ImportJob> jobs, string outputRoot)
+        {
+            foreach (var entry in entries)
+            {
+                entry.DisplayName = DisplayName(entry, jobs, outputRoot);
+                entry.Imported = ImportFor(entry, jobs, outputRoot) != null;
+            }
+        }
+
+        static ImportJob ImportFor(Entry e, List<ImportJob> jobs, string outputRoot)
+        {
+            if (string.IsNullOrEmpty(outputRoot)) return null;
+            string root = Path.GetFullPath(outputRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string path = Path.GetFullPath(e.ManifestPath);
+            if (!path.StartsWith(root, System.StringComparison.OrdinalIgnoreCase)) return null;
+            string run = path.Substring(root.Length).Split(Path.DirectorySeparatorChar)[0];
+            return jobs.Find(j => j.run_id == run && run.StartsWith("run-", System.StringComparison.Ordinal));
+        }
 
         static string Where(Entry e)
         {
@@ -242,8 +470,11 @@ namespace MP1.Library
         static string RowText(Entry e)
         {
             var r = e.Report;
-            string counts = r == null ? "—" : $"{r.Total} mục · ready {r.Ready} · EN–VI {r.EligibleEnglish} · JA–VI {r.EligibleJapanese}";
-            return $"<b>{Short(e)}</b>{(e.Load.Pack?.TestOnly == true ? "  <size=80%><color=#F2D4A7>test_only</color></size>" : "")}\n<size=78%>{StateLabel(e)} · {counts}</size>\n<size=70%><color=#9FB8C4><noparse>{Where(e)}</noparse></color></size>";
+            if (r == null) return $"<b><noparse>{e.DisplayName ?? Short(e)}</noparse></b>\nKhông mở được bộ từ";
+            var mode = r.EligibleEnglish > 0 ? LearningMode.EnglishToVietnamese : LearningMode.JapaneseToVietnamese;
+            int total = mode == LearningMode.EnglishToVietnamese ? r.EligibleEnglish : r.EligibleJapanese;
+            int known = Game.MasteryStore.KnownCount(r.Pack.PackId, LearningModes.Id(mode), r.Items.FindAll(it => it.EligibleFor(mode)).ConvertAll(it => it.Item.ItemId));
+            return $"<b><noparse>{e.DisplayName ?? Short(e)}</noparse></b>\n{known}/{total} từ đã thuộc";
         }
 
         public void Select(Entry e)
@@ -252,7 +483,15 @@ namespace MP1.Library
             selected = e;
             if (!wasListed && Cache != null) ShowList(); // a hidden pack opened by path or switch stays visible
             MarkSelected();
+            int at = rowEntries.IndexOf(e);
+            if (at >= 0) focusIndex = at;
+            if (at >= 0 && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(rows[at].gameObject);   // only the locked target shows lock-on brackets
             ShowDetail(e);
+        }
+
+        public void OpenDrawer()
+        {
+            if (selected != null && detailDrawer != null) detailDrawer.SetActive(true);
         }
 
         void ShowDetail(Entry e)
@@ -263,36 +502,61 @@ namespace MP1.Library
                 Path.GetFullPath(e.ManifestPath).StartsWith(Path.GetFullPath(output).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, System.StringComparison.OrdinalIgnoreCase);
             englishButton.interactable = has && e.Report.EligibleEnglish > 0;
             japaneseButton.interactable = has && e.Report.EligibleJapanese > 0;
+            if (has && (drawerMode == LearningMode.EnglishToVietnamese ? e.Report.EligibleEnglish == 0 : e.Report.EligibleJapanese == 0))
+                drawerMode = e.Report.EligibleEnglish > 0 ? LearningMode.EnglishToVietnamese : LearningMode.JapaneseToVietnamese;
+            UpdateDrawerActions();
             reviewButton.interactable = has;
-            SetLabel(englishButton, $"Xem từ English → Tiếng Việt · {(has ? e.Report.EligibleEnglish : 0)} mục");
             UpdatePlay(e);
-            SetLabel(japaneseButton, $"Xem từ 日本語 → Tiếng Việt · {(has ? e.Report.EligibleJapanese : 0)} mục");
+            if (drawerActions != null) drawerActions.SetActive(e != null);
+            if (drawerPlanet != null) drawerPlanet.SetActive(e != null);
             if (e == null)
             {
-                detailTitle.text = "Chọn một pack";
-                detailStatus.text = detailCounts.text = detailMeta.text = "";
+                // Owner R7b: the target console stays on screen and explains what to do before anything is locked.
+                detailTitle.text = "Chưa khóa mục tiêu";
+                detailStatus.text = "<color=#8FB3C8>Đang chờ lệnh…</color>";
+                detailCounts.text = "Chọn một hành tinh trên bản đồ sao để xem bộ từ và bắt đầu học.\n\n" +
+                    "<color=#59D8FF>›</color> Rê chuột để quét hành tinh\n" +
+                    "<color=#59D8FF>›</color> Bấm để khóa mục tiêu\n" +
+                    "<color=#59D8FF>›</color> Phím ↑ ↓ để quét, Enter để khóa, Enter lần nữa để học\n" +
+                    "<color=#59D8FF>›</color> Chưa có bộ từ? Bấm <b>Nhập từ Excel</b>";
+                detailMeta.text = "";
                 return;
             }
-            detailTitle.text = e.Load.Pack != null ? $"<noparse>{e.Load.Pack.PackId}</noparse>" : "Pack không đọc được";
-            detailStatus.text = StateLabel(e);
+            detailTitle.text = $"<noparse>{e.DisplayName ?? Short(e)}</noparse>";
+            if (detailPlanet != null) detailPlanet.sprite = PlanetFor(e.Load.Pack?.PackId ?? e.ManifestPath, planetSprites);
+            detailStatus.text = has ? "Sẵn sàng học" : "Bộ từ cần kiểm tra";
             if (!has)
             {
                 var sb = new StringBuilder();
                 foreach (var err in e.Load.Errors.GetRange(0, Mathf.Min(6, e.Load.Errors.Count))) sb.AppendLine("• <noparse>" + err + "</noparse>");
                 if (e.Load.Errors.Count > 6) sb.AppendLine($"… và {e.Load.Errors.Count - 6} lỗi khác");
                 detailCounts.text = sb.ToString();
-                detailMeta.text = $"<noparse>{Where(e)}</noparse>";
+                detailMeta.text = $"<noparse>{e.Load.Pack?.PackId}\n{Where(e)}</noparse>";
                 return;
             }
             var r = e.Report;
-            detailCounts.text =
-                $"Tổng mục: <b>{r.Total}</b>\n" +
-                $"ready: <b>{r.Ready}</b>   needs_review: <b>{r.NeedsReview}</b>   failed: <b>{r.Failed}</b>\n" +
-                $"pending: <b>{r.Pending}</b>   processing: <b>{r.Processing}</b>\n" +
-                $"ready nhưng không dùng được: <b>{r.ReadyUnplayable}</b>   tệp media thiếu: <b>{r.MissingMediaFiles}</b>\n" +
-                $"Dùng được cho game: EN–VI <b>{r.EligibleEnglish}</b> · JA–VI <b>{r.EligibleJapanese}</b>";
-            detailMeta.text = $"contract v{r.Pack.ContractVersion} · pack_version {r.Pack.PackVersion} · test_only {r.Pack.TestOnly} · {(r.Pack.IsDualAudio ? "2 giọng đọc (EN + JA)" : "1 giọng đọc (JA, bản cũ)")}\n" +
+            int knownEn = Game.MasteryStore.KnownCount(r.Pack.PackId, LearningModes.Id(LearningMode.EnglishToVietnamese), r.Items.FindAll(it => it.EligibleFor(LearningMode.EnglishToVietnamese)).ConvertAll(it => it.Item.ItemId));
+            int knownJa = Game.MasteryStore.KnownCount(r.Pack.PackId, LearningModes.Id(LearningMode.JapaneseToVietnamese), r.Items.FindAll(it => it.EligibleFor(LearningMode.JapaneseToVietnamese)).ConvertAll(it => it.Item.ItemId));
+            detailCounts.text = $"English: <b>{knownEn}/{r.EligibleEnglish} từ đã thuộc</b>\n日本語: <b>{knownJa}/{r.EligibleJapanese} từ đã thuộc</b>";
+            var history = Game.LearningHistory.Read();
+            var last = history.FindLast(h => h.pack_id == r.Pack.PackId);
+            detailCounts.text += $"\n{r.Total} từ · EN {r.EligibleEnglish} · JA {r.EligibleJapanese}\nChơi gần nhất: {(last == null ? "Chưa chơi" : System.DateTime.Parse(last.ended_utc).ToLocalTime().ToString("dd/MM/yyyy"))}";
+            detailMeta.text = $"<noparse>{r.Pack.PackId}</noparse> · contract v{r.Pack.ContractVersion} · pack_version {r.Pack.PackVersion} · test_only {r.Pack.TestOnly}\n" +
+                              $"ready {r.Ready} · needs_review {r.NeedsReview} · failed {r.Failed} · ready nhưng không dùng được {r.ReadyUnplayable}\n" +
                               $"Tải + kiểm tra: {e.LoadMs:F0} ms\n<noparse>{Where(e)}</noparse>";
+        }
+
+        void SetDrawerMode(LearningMode mode) { drawerMode = mode; UpdateDrawerActions(); }
+
+        void UpdateDrawerActions()
+        {
+            bool has = selected?.Report != null;
+            int count = !has ? 0 : drawerMode == LearningMode.EnglishToVietnamese ? selected.Report.EligibleEnglish : selected.Report.EligibleJapanese;
+            int min = new Game.GameConfig().MinEligibleItems;
+            learnButton.interactable = count > 0;
+            playButton.interactable = has && !IsFixture(selected) && count >= min;
+            englishButton.image.color = drawerMode == LearningMode.EnglishToVietnamese ? SelectedRowColor : RowColor;
+            japaneseButton.image.color = drawerMode == LearningMode.JapaneseToVietnamese ? SelectedRowColor : RowColor;
         }
 
         /// <summary>Selected pack stays marked independently of keyboard focus.</summary>
@@ -301,10 +565,12 @@ namespace MP1.Library
             for (int i = 0; i < rows.Count; i++)
             {
                 bool on = rowEntries[i] == selected;
-                rows[i].image.color = on ? SelectedRowColor : RowColor;
+                if (rows[i].GetComponent<PlanetNode>() is PlanetNode node) node.Selected = on;
                 var label = rows[i].GetComponentInChildren<TMP_Text>();
-                string text = RowText(rowEntries[i]);
-                label.text = on ? "<color=#59D8FF>▶ ĐANG CHỌN</color>  " + text : text;
+                string sector = $"SEC-{i + 1:00}";
+                label.text = (on ? $"<size=72%><color=#59D8FF>{sector} · ĐANG CHỌN</color></size>\n" : $"<size=72%><color=#5F86A0>{sector}</color></size>\n") + RowText(rowEntries[i]);
+                if (rows[i].transform.Find("MasteryRing") is Transform ring) ring.GetComponent<TMP_Text>().text = rowEntries[i].Report == null ? "" : RowMastery(rowEntries[i]);
+                if (rows[i].transform.Find("MasteryArc") is Transform arc) arc.GetComponent<Image>().fillAmount = rowEntries[i].Report == null ? 0f : RowMasteryFraction(rowEntries[i]);
             }
             int sel = rowEntries.IndexOf(selected);
             var scroll = listContent.GetComponentInParent<ScrollRect>();
@@ -313,6 +579,23 @@ namespace MP1.Library
                 Canvas.ForceUpdateCanvases();
                 scroll.verticalNormalizedPosition = 1f - sel / (float)(rows.Count - 1); // keep the selected pack visible
             }
+        }
+
+        static string RowMastery(Entry e)
+        {
+            var r = e.Report;
+            var mode = r.EligibleEnglish > 0 ? LearningMode.EnglishToVietnamese : LearningMode.JapaneseToVietnamese;
+            int total = mode == LearningMode.EnglishToVietnamese ? r.EligibleEnglish : r.EligibleJapanese;
+            int known = Game.MasteryStore.KnownCount(r.Pack.PackId, LearningModes.Id(mode), r.Items.FindAll(it => it.EligibleFor(mode)).ConvertAll(it => it.Item.ItemId));
+            return $"◌ {known}/{total}";
+        }
+
+        static float RowMasteryFraction(Entry e)
+        {
+            var r = e.Report;
+            var mode = r.EligibleEnglish > 0 ? LearningMode.EnglishToVietnamese : LearningMode.JapaneseToVietnamese;
+            int total = mode == LearningMode.EnglishToVietnamese ? r.EligibleEnglish : r.EligibleJapanese;
+            return total == 0 ? 0 : (float)Game.MasteryStore.KnownCount(r.Pack.PackId, LearningModes.Id(mode), r.Items.FindAll(it => it.EligibleFor(mode)).ConvertAll(it => it.Item.ItemId)) / total;
         }
 
         /// <summary>Play needs the start gate's minimum of eligible items and no developer fixture (G-006.1).</summary>
@@ -328,7 +611,7 @@ namespace MP1.Library
             playHint.text = e?.Report == null ? "Chọn một pack hợp lệ để chơi."
                 : fixture ? "<color=#F2D4A7>Pack kiểm thử của nhà phát triển, không dùng để chơi.</color>"
                 : en < min && ja < min ? $"<color=#F2D4A7>Cần ít nhất {min} từ dùng được để chơi.</color>"
-                : "Meteor Defense: gõ đúng từ để bắn thiên thạch.";
+                : "Nhấn Enter lần nữa để học flashcard · Meteor Defense: gõ đúng từ để bắn thiên thạch.";
         }
 
         void PlayGame(LearningMode mode)
@@ -344,6 +627,13 @@ namespace MP1.Library
         {
             if (selected?.Report == null) return;
             LearningSession.Select(selected.Report, mode);
+            if (!review)
+            {
+                PlayerPrefs.SetString("LastPackManifest", selected.ManifestPath);
+                PlayerPrefs.SetString("LastPackName", selected.DisplayName ?? Short(selected));
+                PlayerPrefs.SetInt("LastPackMode", mode == LearningMode.JapaneseToVietnamese ? 1 : 0);
+                PlayerPrefs.Save();
+            }
             VocabularyPreviewController.ShowReviewItems = review;
             SceneNav.Load("VocabularyPreview");
         }

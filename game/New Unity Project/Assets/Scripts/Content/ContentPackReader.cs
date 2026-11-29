@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
+using UnityEngine;
 
 namespace MP1.Content
 {
@@ -132,6 +133,15 @@ namespace MP1.Content
                 HasDualAudioFields = o.ContainsKey("audio_english") || o.ContainsKey("audio_japanese"),
             };
             if (it.ItemId != null && !(it.ItemId.StartsWith("item-") && Uuid4.IsMatch(it.ItemId.Substring(5)))) errs.Add($"{at}: item_id phải có dạng item-UUIDv4.");
+
+            if (o.TryGetValue("extensions", out var extensions) && extensions is Dictionary<string, object> itemExtensions &&
+                itemExtensions.TryGetValue("japanese_reading", out var value))
+            {
+                if (value is string reading && reading.Length > 0 && reading.Length <= 64 &&
+                    reading.IsNormalized(System.Text.NormalizationForm.FormC) && !Regex.IsMatch(reading, @"\p{Cc}"))
+                    it.JapaneseReading = reading;
+                else Debug.LogWarning($"{at}.extensions.japanese_reading ignored: invalid reading.");
+            }
 
             if (o.TryGetValue("quality", out var q) && q is Dictionary<string, object> qo)
             {
