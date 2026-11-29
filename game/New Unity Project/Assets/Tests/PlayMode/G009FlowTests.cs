@@ -84,6 +84,27 @@ namespace MP1.Tests
             yield return WaitUntil(() => Button("StartProcessing").interactable);
             StringAssert.Contains("りんご", Label("PreviewRows").text);
         }
+        [UnityTest] public IEnumerator ImportStartsDesktopOnceThenRechecks()
+        {
+            fake.Results.Enqueue(new ProcResult { ExitCode = 1 });
+            fake.Results.Enqueue(Ok());
+            fake.Results.Enqueue(Ok("27.0")); fake.Results.Enqueue(Ok("image"));
+            yield return SceneManager.LoadSceneAsync("ImportExcel");
+            yield return WaitUntil(() => Label("ValidationStatus").text.Contains("sẵn sàng"));
+            Assert.AreEqual(1, fake.Calls.Count(c => c.SequenceEqual(new[] { "desktop", "start" })));
+            CollectionAssert.AreEqual(new[] { "info", "desktop", "info", "image" }, fake.Calls.Select(c => c[0]).ToArray());
+            Assert.IsTrue(Button("ChooseWorkbook").interactable);
+        }
+        [UnityTest] public IEnumerator FreeRamIsAvailableOnlyWithoutAnActiveJob()
+        {
+            yield return SceneManager.LoadSceneAsync("PipelineJob");
+            yield return null;
+            Assert.IsTrue(Button("FreeRam").interactable);
+            fake.Results.Enqueue(Ok());
+            Button("FreeRam").onClick.Invoke();
+            yield return WaitUntil(() => Label("JobLog").text.Contains("Đã tắt AI"));
+            CollectionAssert.AreEqual(new[] { "desktop", "stop" }, fake.Calls.Last());
+        }
         [UnityTest] public IEnumerator JobReconnectsRunsAndCanResumeAfterFailure()
         {
             var preview = new WorkbookPreview { Valid = true, PayloadSha = "sha", Rows = new List<object> { new object() } };
@@ -91,6 +112,7 @@ namespace MP1.Tests
             fake.Results.Enqueue(Ok("running|0")); fake.Results.Enqueue(Ok("working"));
             yield return SceneManager.LoadSceneAsync("PipelineJob");
             yield return WaitUntil(() => PipelineServices.Jobs().Load(job.job_id).state == "running");
+            Assert.IsFalse(Button("FreeRam").interactable);
             fake.Results.Enqueue(Ok("exited|1")); fake.Results.Enqueue(Ok("trace")); fake.Results.Enqueue(Ok());
             yield return WaitUntil(() => PipelineServices.Jobs().Load(job.job_id).state == "failed", 6f);
             Assert.IsTrue(Button("ResumeJob").interactable);

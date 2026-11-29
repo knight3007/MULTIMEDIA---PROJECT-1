@@ -16,7 +16,7 @@ namespace MP1.Pipeline
     public sealed class PipelineJobController : MonoBehaviour
     {
         [SerializeField] TMP_Text stateLabel, progressLabel, logLabel;
-        [SerializeField] Button stopButton, resumeButton, playEnButton, playJaButton, backButton;
+        [SerializeField] Button stopButton, resumeButton, playEnButton, playJaButton, backButton, freeRamButton;
         ImportJob job;
         JobStore store;
         JobMonitor monitor;
@@ -24,11 +24,22 @@ namespace MP1.Pipeline
         string lastLogged;
         float nextPoll;
         string playPath, cachedPath;
+        string ramMessage;
         bool playPartial;
         PackReport cachedReport;
 
         void Start()
         {
+            if (freeRamButton == null)
+            {
+                // Existing serialized scene stays usable until G003Builder regenerates it.
+                freeRamButton = Instantiate(backButton, backButton.transform.parent);
+                freeRamButton.name = "FreeRam";
+                Row(stopButton, 40, 260); Row(resumeButton, 310, 300);
+                Row(playEnButton, 620, 160); Row(playJaButton, 790, 160);
+                Row(backButton, 960, 260); Row(freeRamButton, 1230, 330);
+            }
+            freeRamButton.GetComponentInChildren<TMP_Text>().text = "Tắt AI (giải phóng RAM)";
             store = PipelineServices.Jobs();
             monitor = new JobMonitor(PipelineServices.Bridge(), store, PipelineServices.OutputRoot);
             job = store.Active() ?? store.All().FirstOrDefault();
@@ -38,7 +49,15 @@ namespace MP1.Pipeline
             playEnButton.onClick.AddListener(() => Play(LearningMode.EnglishToVietnamese));
             playJaButton.onClick.AddListener(() => Play(LearningMode.JapaneseToVietnamese));
             backButton.onClick.AddListener(() => SceneNav.Load("VocabularyLibrary"));
+            freeRamButton.onClick.AddListener(FreeRam);
             Show();
+        }
+
+        static void Row(Button button, float x, float width)
+        {
+            var rect = (RectTransform)button.transform;
+            rect.anchoredPosition = new Vector2(x, -790);
+            rect.sizeDelta = new Vector2(width, 64);
         }
 
         async void Update()
@@ -95,7 +114,8 @@ namespace MP1.Pipeline
 
         void Show()
         {
-            if (job == null) { stateLabel.text = "Chưa có tác vụ nhập Excel."; progressLabel.text = logLabel.text = ""; return; }
+            freeRamButton.interactable = !busy && PipelineServices.Jobs().Active() == null;
+            if (job == null) { stateLabel.text = "Chưa có tác vụ nhập Excel."; progressLabel.text = ""; logLabel.text = ramMessage ?? ""; return; }
             string elapsed = DateTime.TryParse(job.started_utc, out var start) ? ((int)(DateTime.UtcNow - start.ToUniversalTime()).TotalSeconds) + " giây" : "—";
             stateLabel.text = "Tác vụ: " + State(job.state) + " · lần chạy " + job.attempts + " · " + elapsed;
             RunProgress progress = DockerBridge.ValidRunDir(job.run_id) ? RunProgress.Read(Path.Combine(PipelineServices.OutputRoot, job.run_id)) : null;
@@ -134,6 +154,7 @@ namespace MP1.Pipeline
             playJaButton.GetComponentInChildren<TMP_Text>().text = r == null ? "Học JA–VI" : $"Học JA–VI ({ja})";
             stopButton.interactable = !busy && (job.state == "starting" || job.state == "running");
             resumeButton.interactable = !busy && (job.state == "failed" || job.state == "cancelled" || job.state == "interrupted");
+            if (ramMessage != null) logLabel.text = ramMessage;
         }
 
         PackReport Report(string path)
@@ -173,6 +194,21 @@ namespace MP1.Pipeline
             busy = false;
             if (!result.Ok) logLabel.text = DockerBridge.ShortError(result);
             Show();
+        }
+        async void FreeRam()
+        {
+            if (busy || PipelineServices.Jobs().Active() != null) return;
+            busy = true; Show();
+            try
+            {
+                if (PipelineServices.Jobs().Active() != null) return;
+                var result = await PipelineServices.Bridge().StopDesktop();
+                if (!this) return;
+                if (result.Ok) AiIdleStopper.KnownRunning = false;
+                ramMessage = result.Ok ? "Đã tắt AI, RAM đã được giải phóng." : DockerBridge.ShortError(result);
+            }
+            catch (Exception e) { if (this) ramMessage = DockerBridge.ExternalText(e.Message); }
+            finally { if (this) { busy = false; Show(); } }
         }
     }
 }

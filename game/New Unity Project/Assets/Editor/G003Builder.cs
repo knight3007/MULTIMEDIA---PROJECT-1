@@ -622,14 +622,15 @@ namespace MP1.EditorTools
             var state = Label("JobState", panel.transform, "", 32, Text); Place(state.rectTransform, 40, -35, 1500, 92);
             var progress = Label("JobProgress", panel.transform, "", 24, Text, regular); Place(progress.rectTransform, 40, -145, 1500, 180);
             var log = Label("JobLog", panel.transform, "", 21, Muted, regular); Place(log.rectTransform, 40, -340, 1500, 390);
-            var stop = MakeButton("StopJob", panel.transform, "Dừng tác vụ", false); Place((RectTransform)stop.transform, 40, -790, 330, 64);
-            var resume = MakeButton("ResumeJob", panel.transform, "Tiếp tục / thử lại", false); Place((RectTransform)resume.transform, 390, -790, 350, 64);
-            var playEn = MakeButton("PlayNowEN", panel.transform, "Học EN–VI", false); Place((RectTransform)playEn.transform, 760, -790, 160, 64);
-            var playJa = MakeButton("PlayNowJA", panel.transform, "Học JA–VI", false); Place((RectTransform)playJa.transform, 930, -790, 160, 64);
-            var back = MakeButton("ReturnLibrary", panel.transform, "Về Thư viện", true); Place((RectTransform)back.transform, 1110, -790, 440, 64);
+            var stop = MakeButton("StopJob", panel.transform, "Dừng tác vụ", false); Place((RectTransform)stop.transform, 40, -790, 260, 64);
+            var resume = MakeButton("ResumeJob", panel.transform, "Tiếp tục / thử lại", false); Place((RectTransform)resume.transform, 310, -790, 300, 64);
+            var playEn = MakeButton("PlayNowEN", panel.transform, "Học EN–VI", false); Place((RectTransform)playEn.transform, 620, -790, 160, 64);
+            var playJa = MakeButton("PlayNowJA", panel.transform, "Học JA–VI", false); Place((RectTransform)playJa.transform, 790, -790, 160, 64);
+            var back = MakeButton("ReturnLibrary", panel.transform, "Về Thư viện", true); Place((RectTransform)back.transform, 960, -790, 260, 64);
+            var freeRam = MakeButton("FreeRam", panel.transform, "Tắt AI (giải phóng RAM)", false); Place((RectTransform)freeRam.transform, 1230, -790, 330, 64);
             var ctrl = new GameObject("PipelineJobController").AddComponent<PipelineJobController>();
             Set(ctrl, "stateLabel", state); Set(ctrl, "progressLabel", progress); Set(ctrl, "logLabel", log);
-            Set(ctrl, "stopButton", stop); Set(ctrl, "resumeButton", resume); Set(ctrl, "playEnButton", playEn); Set(ctrl, "playJaButton", playJa); Set(ctrl, "backButton", back);
+            Set(ctrl, "stopButton", stop); Set(ctrl, "resumeButton", resume); Set(ctrl, "playEnButton", playEn); Set(ctrl, "playJaButton", playJa); Set(ctrl, "backButton", back); Set(ctrl, "freeRamButton", freeRam);
             Save(scene, "PipelineJob");
         }
 

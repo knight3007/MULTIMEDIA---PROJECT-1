@@ -16,6 +16,7 @@ namespace MP1.Pipeline
         public static void Reset()
         {
             Runner = new SystemProcessRunner();
+            AiIdleStopper.KnownRunning = false;
             RepoRootOverride = JobsRootOverride = OutputRootOverride = null;
         }
     }

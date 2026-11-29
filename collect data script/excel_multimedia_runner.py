@@ -150,7 +150,9 @@ def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, appr
     generator = QwenQueryGenerator(batch_size=2)
     try:
         try:
-            for row in rows:
+            for index, row in enumerate(rows, start=1):
+                # The job screen shows the log tail; without this line it sits at 0 done for the whole Qwen phase.
+                print(f"[QWEN] query {index}/{len(rows)}: {row['english']}", flush=True)
                 try:
                     typed[row["item_id"]], fallbacks[row["item_id"]] = classify_import_word(row["english"], generator, import_hint(row))
                 except Exception as exc:

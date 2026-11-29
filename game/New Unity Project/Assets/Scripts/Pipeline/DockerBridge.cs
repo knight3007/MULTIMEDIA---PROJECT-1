@@ -19,6 +19,7 @@ namespace MP1.Pipeline
 
     public sealed class DockerBridge
     {
+        public const string DesktopNotRunning = "Docker Desktop chưa chạy.";
         readonly IProcessRunner runner;
         readonly string repo, docker, outputRoot;
         static readonly Regex Container = new Regex(@"^wordorbit-g009-[0-9a-f]{12}$");
@@ -45,13 +46,22 @@ namespace MP1.Pipeline
         }
         Task<ProcResult> Run(IReadOnlyList<string> args, IDictionary<string, string> env = null, TimeSpan? timeout = null) =>
             runner.Run(docker, args, env, repo, timeout ?? Short);
+        public async Task<bool> EngineRunning() => (await Run(new[] { "info", "--format", "{{.ServerVersion}}" })).Ok;
+        public Task<ProcResult> StartDesktop() => Run(new[] { "desktop", "start" }, timeout: Long);
+        public Task<ProcResult> StopDesktop() => Run(new[] { "desktop", "stop" }, timeout: Long);
+        public async Task<int> RunningContainers()
+        {
+            var result = await Run(new[] { "ps", "-q" });
+            if (!result.Ok) return -1;
+            return Array.FindAll((result.Stdout ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries), line => !string.IsNullOrWhiteSpace(line)).Length;
+        }
         public async Task<PipelineEnv> CheckEnvironment()
         {
             if (string.IsNullOrEmpty(repo) || !File.Exists(Path.Combine(repo, "compose.yaml")))
                 return new PipelineEnv { Reason = "Không tìm thấy compose.yaml." };
             var info = await Run(new[] { "info", "--format", "{{.ServerVersion}}" });
             if (info.StartError != null) return new PipelineEnv { Reason = "Không tìm thấy Docker." };
-            if (!info.Ok) return new PipelineEnv { Reason = "Docker Desktop chưa chạy." };
+            if (!info.Ok) return new PipelineEnv { Reason = DesktopNotRunning };
             var image = await Run(new[] { "image", "inspect", "multimedia-project-1:local" });
             if (!image.Ok) return new PipelineEnv { Reason = "Chưa build image: docker compose build pipeline." };
             return new PipelineEnv { Ok = true };

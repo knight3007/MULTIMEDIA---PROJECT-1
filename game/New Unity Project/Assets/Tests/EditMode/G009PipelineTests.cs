@@ -14,10 +14,12 @@ namespace MP1.Tests
         sealed class FakeRunner : IProcessRunner
         {
             public readonly List<string> Calls = new List<string>();
+            public readonly List<TimeSpan> Timeouts = new List<TimeSpan>();
             public readonly Queue<ProcResult> Results = new Queue<ProcResult>();
             public Task<ProcResult> Run(string file, IReadOnlyList<string> args, IDictionary<string, string> env, string workingDir, TimeSpan timeout)
             {
                 Calls.Add(file + " " + string.Join(" ", args));
+                Timeouts.Add(timeout);
                 return Task.FromResult(Results.Dequeue());
             }
         }
@@ -37,6 +39,37 @@ namespace MP1.Tests
             return root;
         }
         static WorkbookPreview Preview() => new WorkbookPreview { Valid = true, PayloadSha = "abc", Rows = new List<object> { new Dictionary<string, object>() } };
+
+        [Test]
+        public async Task DesktopCommandsAndContainerCount()
+        {
+            var fake = new FakeRunner(); var bridge = new DockerBridge(fake, Repo());
+            fake.Results.Enqueue(Ok("27.0"));
+            Assert.IsTrue(await bridge.EngineRunning());
+            fake.Results.Enqueue(Ok()); fake.Results.Enqueue(Ok());
+            Assert.IsTrue((await bridge.StartDesktop()).Ok);
+            Assert.IsTrue((await bridge.StopDesktop()).Ok);
+            fake.Results.Enqueue(Ok("abc\r\n\ndef\n"));
+            Assert.AreEqual(2, await bridge.RunningContainers());
+            fake.Results.Enqueue(new ProcResult { ExitCode = 1 });
+            Assert.AreEqual(-1, await bridge.RunningContainers());
+            CollectionAssert.AreEqual(new[] { "docker info --format {{.ServerVersion}}", "docker desktop start", "docker desktop stop", "docker ps -q", "docker ps -q" }, fake.Calls);
+            Assert.AreEqual(TimeSpan.FromMinutes(5), fake.Timeouts[1]);
+            Assert.AreEqual(TimeSpan.FromMinutes(5), fake.Timeouts[2]);
+        }
+
+        [Test]
+        public void IdleStopRequiresNoJobNoContainersAndFiveMinutes()
+        {
+            var now = DateTime.UtcNow;
+            var idle = TimeSpan.FromMinutes(AiIdleStopper.IdleMinutes);
+            Assert.IsFalse(AiIdleStopper.ShouldStop(now - idle, now, true, 0, idle));
+            Assert.IsFalse(AiIdleStopper.ShouldStop(now - idle, now, false, 1, idle));
+            Assert.IsFalse(AiIdleStopper.ShouldStop(now - idle, now, false, -1, idle));
+            Assert.IsFalse(AiIdleStopper.ShouldStop(now - idle + TimeSpan.FromSeconds(1), now, false, 0, idle));
+            Assert.IsTrue(AiIdleStopper.ShouldStop(now - idle, now, false, 0, idle));
+            Assert.IsTrue(AiIdleStopper.ShouldStop(now - idle - TimeSpan.FromMinutes(1), now, false, 0, idle));
+        }
 
         [Test]
         public void ArgumentsFollowWindowsRules()
