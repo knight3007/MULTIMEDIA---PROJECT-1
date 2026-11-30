@@ -233,7 +233,7 @@ namespace MP1.Tests
                 yield return null;
             }
             Assert.AreEqual(SessionState.Victory, g.Session.State);
-            Assert.AreEqual((3, 150 + 165 + 180, 4), (g.Session.Correct, g.Session.Score, g.Session.Hp));
+            Assert.AreEqual((3, 3 * 150, 4), (g.Session.Correct, g.Session.Score, g.Session.Hp));
             Assert.IsTrue(g.EndPanelVisible);
             Btn("Replay").onClick.Invoke();
             yield return null; yield return null;

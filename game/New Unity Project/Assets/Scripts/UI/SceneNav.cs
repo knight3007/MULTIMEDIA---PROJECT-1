@@ -16,12 +16,14 @@ namespace MP1.UI
         [SerializeField] string backScene = MainMenu;
 
         public string BackScene => backScene;
+        /// <summary>A screen that is editing text sets this so Esc only cancels the edit (R10 rename).</summary>
+        public static int BlockEscapeFrame = -1;
         public void SetBack(string scene) => backScene = scene;
 
         void Update()
         {
             if (Input.GetKeyDown(KeyCode.F2)) MotionSettings.Reduced = !MotionSettings.Reduced;
-            if (escapeToMenu && Input.GetKeyDown(KeyCode.Escape) && ImeGate.ShortcutAllowed(Input.compositionString))
+            if (escapeToMenu && Input.GetKeyDown(KeyCode.Escape) && Time.frameCount > BlockEscapeFrame && ImeGate.ShortcutAllowed(Input.compositionString))
                 GoBack();
         }
 

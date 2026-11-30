@@ -19,6 +19,8 @@ namespace MP1.Pipeline
     {
         [SerializeField] TMP_Text stateLabel, progressLabel, logLabel;
         [SerializeField] Image progressBar;
+        [SerializeField] PlanetLoader loader;   // R9: the job is a planet being loaded
+        [SerializeField] Sprite[] planetSprites;
         [SerializeField] ScrollRect logScroll;
         [SerializeField] Button logToggle;
         [SerializeField] Button stopButton, resumeButton, playEnButton, playJaButton, backButton, freeRamButton;
@@ -190,7 +192,13 @@ namespace MP1.Pipeline
         void Show()
         {
             freeRamButton.interactable = !busy && PipelineServices.Jobs().Active() == null;
-            if (job == null) { stateLabel.text = "Chưa có tác vụ nhập Excel."; progressLabel.text = ""; progressBar.fillAmount = 0f; logLabel.text = ramMessage ?? ""; return; }
+            if (job == null)
+            {
+                stateLabel.text = "Chưa có tác vụ nhập Excel."; progressLabel.text = ""; progressBar.fillAmount = 0f; logLabel.text = ramMessage ?? "";
+                if (loader != null) { loader.Booting = false; loader.Progress = 0f; loader.HidePercent = true; loader.Caption = "CHƯA CÓ HÀNH TINH NÀO ĐANG NẠP"; }
+                return;
+            }
+            if (loader != null) loader.SetPlanet(VocabularyLibraryController.PlanetFor(job.job_id, planetSprites));   // the Library shows this pack with the same planet
             string elapsed = DateTime.TryParse(job.started_utc, out var start) ? ((int)(DateTime.UtcNow - start.ToUniversalTime()).TotalSeconds) + " giây" : "—";
             stateLabel.text = "Tác vụ: " + State(job.state) + " · lần chạy " + job.attempts + " · " + elapsed;
             RunProgress progress = DockerBridge.ValidRunDir(job.run_id) ? RunProgress.Read(Path.Combine(PipelineServices.OutputRoot, job.run_id)) : null;
@@ -250,19 +258,28 @@ namespace MP1.Pipeline
             bool imageDone = total > 0 && (p?.ImagesDone ?? 0) >= total;
             bool audioDone = total > 0 && (p?.AudioDone ?? 0) >= total;
             bool packDone = p?.PackBuilt == true || finished;
-            string Stage(string name, bool done, bool active) => (done ? "✓ " : active ? "◉ " : "○ ") + name;
-            progressLabel.text = $"Thời gian: {elapsed}\n\n" +
-                Stage("Khởi động Docker", running || finished, job.state == "starting") + "\n" +
-                Stage("Nạp mô hình Qwen", queryDone > 0 || (p != null && p.Stage >= RunStage.Images), running && queryDone == 0) + "\n" +
-                Stage($"Tạo truy vấn ảnh ({query}/{total})", qwenDone || finished, running && !qwenDone) + "\n" +
-                Stage("Chọn ảnh (SigLIP)" + (total > 0 ? $" ({p?.ImagesDone ?? 0}/{total})" : ""), imageDone || finished, running && (p?.ImagesDone ?? 0) > 0 && !imageDone) + "\n" +
-                Stage("Tạo âm thanh" + (total > 0 ? $" ({p?.AudioDone ?? 0}/{total})" : ""), audioDone || finished, running && (p?.AudioDone ?? 0) > 0 && !audioDone) + "\n" +
-                Stage("Đóng gói pack", packDone, running && (imageDone || audioDone) && !packDone) +
+            string Stage(string name, bool done, bool active) => (done ? "<color=#83E2B1>✓</color> " : active ? "<color=#59D8FF>◉</color> " : "<color=#5F86A0>○</color> ") + name;
+            string Head(string name) => $"<size=68%><color=#59D8FF>{name}</color></size>";
+            progressLabel.text = $"Thời gian: {elapsed}\n" +
+                Head("KHỞI ĐỘNG HỆ THỐNG") + "\n" +
+                Stage("Bật Docker", running || finished, job.state == "starting") + "\n" +
+                Stage("Làm nóng AI (Qwen)", queryDone > 0 || (p != null && p.Stage >= RunStage.Images), running && queryDone == 0) + "\n" +
+                Head("NẠP HÀNH TINH TỪ TỆP EXCEL") + "\n" +
+                Stage($"Quét tín hiệu từ vựng ({query}/{total})", qwenDone || finished, running && !qwenDone) + "\n" +
+                Stage("Dựng bề mặt · chọn ảnh" + (total > 0 ? $" ({p?.ImagesDone ?? 0}/{total})" : ""), imageDone || finished, running && (p?.ImagesDone ?? 0) > 0 && !imageDone) + "\n" +
+                Stage("Thu sóng âm thanh" + (total > 0 ? $" ({p?.AudioDone ?? 0}/{total})" : ""), audioDone || finished, running && (p?.AudioDone ?? 0) > 0 && !audioDone) + "\n" +
+                Stage("Đưa vào Thư viện", packDone, running && (imageDone || audioDone) && !packDone) +
                 "\n\nCó thể học ngay khi đủ 5 từ";
             float fraction = ((running || finished ? 1f : 0f) + (queryDone > 0 || finished ? 1f : 0f) +
                 (total > 0 ? query / (float)total : 0f) + (total > 0 ? (p?.ImagesDone ?? 0) / (float)total : 0f) +
                 (total > 0 ? (p?.AudioDone ?? 0) / (float)total : 0f) + (packDone ? 1f : 0f)) / 6f;
             progressBar.fillAmount = finished ? 1f : Mathf.Clamp01(fraction);
+            if (loader != null)
+            {
+                bool booting = job.state == "starting" || (running && queryDone == 0 && (p?.ImagesDone ?? 0) == 0 && (p?.AudioDone ?? 0) == 0);
+                loader.Booting = booting; loader.HidePercent = false; loader.Progress = finished ? 1f : Mathf.Clamp01(fraction);
+                loader.Caption = finished ? "ĐÃ THÊM VÀO THƯ VIỆN" : booting ? "KHỞI ĐỘNG HỆ THỐNG" : running ? "ĐANG NẠP HÀNH TINH" : "TÍN HIỆU GIÁN ĐOẠN";
+            }
         }
 
         PackReport Report(string path)

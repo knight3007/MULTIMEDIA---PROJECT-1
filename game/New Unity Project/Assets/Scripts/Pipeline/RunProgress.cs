@@ -19,6 +19,9 @@ namespace MP1.Pipeline
             try { return File.Exists(path) ? StrictJson.Parse(File.ReadAllText(path)) : null; }
             catch (Exception) { return null; }
         }
+        /// <summary>R10 share of the job done for progress bars: images and audio per word, then the final pack.</summary>
+        public float Fraction(int total) => total <= 0 ? 0f : Math.Min(1f, Math.Max(0f, (ImagesDone + AudioDone) / (2f * total) * 0.9f + (PackBuilt ? 0.1f : 0f)));
+
         public static RunProgress Read(string runDir)
         {
             var p = new RunProgress { Stage = RunStage.Starting, Text = "Đang khởi động" };
@@ -47,7 +50,7 @@ namespace MP1.Pipeline
             }
             // The early partial pack (D-063) is not the finished pack.
             p.PackBuilt = Directory.GetFiles(runDir, "content_pack.json", SearchOption.AllDirectories)
-                .Any(f => !string.Equals(Path.GetFileName(Path.GetDirectoryName(f)), "content_pack_partial", StringComparison.OrdinalIgnoreCase));
+                .Any(f => !Path.GetFileName(Path.GetDirectoryName(f)).StartsWith("content_pack_partial", StringComparison.OrdinalIgnoreCase));   // incl. .next/.old swap folders
             if (p.PackBuilt) { p.Stage = RunStage.Pack; p.Text = "Đã tạo pack"; }
             p.ReportPresent = File.Exists(Path.Combine(runDir, "execution_report.json"));
             if (p.ReportPresent) { p.Stage = RunStage.Report; p.Text = "Đã tạo báo cáo"; }

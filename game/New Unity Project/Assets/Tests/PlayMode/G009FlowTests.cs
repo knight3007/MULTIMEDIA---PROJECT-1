@@ -78,7 +78,7 @@ namespace MP1.Tests
             fake.Results.Enqueue(Ok("1")); fake.Results.Enqueue(Ok("image"));
             yield return SceneManager.LoadSceneAsync("ImportExcel");
             yield return WaitUntil(() => Button("ChooseWorkbook").interactable && Label("ValidationStatus").text.Contains("sẵn sàng"));
-            Assert.AreEqual("Docker sẵn sàng để nhập Excel.", Label("ValidationStatus").text);
+            Assert.AreEqual(ImportExcelController.ReadyText, Label("ValidationStatus").text);
             Assert.AreEqual(2, fake.Calls.Count);
             Assert.IsFalse(fake.Calls.Any(c => c.Contains("--gpus") || c.Contains("run")));
             var controller = UnityEngine.Object.FindFirstObjectByType<ImportExcelController>();
@@ -196,6 +196,10 @@ namespace MP1.Tests
             yield return WaitUntil(() => SceneManager.GetActiveScene().name == "VocabularyPreview");
             Assert.IsTrue(Button("PlayAfterReview").interactable);
             Assert.IsTrue(LearningSession.IsPartial);
+            var preview = UnityEngine.Object.FindFirstObjectByType<MP1.Library.VocabularyPreviewController>();
+            int cards = preview.Count;
+            Assert.AreEqual(0, preview.GrowFrom(LearningSession.Report), "a rebuilt pack with no new words adds nothing");
+            Assert.AreEqual(cards, preview.Count, "no duplicate cards");
             Assert.AreEqual("running", PipelineServices.Jobs().Load(job.job_id).state, "leaving the job screen never stops the job");
             Assert.IsFalse(fake.Calls.Any(c => c.Count > 0 && (c[0] == "stop" || c[0] == "rm")));
             LearningSession.Clear();

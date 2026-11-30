@@ -89,6 +89,43 @@ namespace MP1.Library
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Play();
             if (Input.GetKeyDown(KeyCode.Alpha1)) Mark(true);
             if (Input.GetKeyDown(KeyCode.Alpha2)) Mark(false);
+            CheckGrowth();
+        }
+
+        float nextGrowCheck;
+        System.DateTime packStamp;
+
+        /// <summary>R10: while the import job runs, the early pack is rebuilt with more ready words; new words join the
+        /// end of the deck without moving the learner off the current card.</summary>
+        void CheckGrowth()
+        {
+            if (!LearningSession.IsPartial || review != null || Time.unscaledTime < nextGrowCheck) return;
+            nextGrowCheck = Time.unscaledTime + 3f;
+            string path = LearningSession.Pack?.ManifestPath;
+            if (path == null || !System.IO.File.Exists(path)) return;
+            var stamp = System.IO.File.GetLastWriteTimeUtc(path);
+            if (packStamp == default) { packStamp = stamp; return; }
+            if (stamp == packStamp) return;
+            var loaded = ContentPackReader.Load(path);
+            if (!loaded.Ok) return;   // the job may be swapping folders; the next check tries again
+            packStamp = stamp;
+            GrowFrom(PackEligibility.Evaluate(loaded.Pack));
+        }
+
+        public int GrowFrom(PackReport report)
+        {
+            var mode = LearningSession.Mode;
+            LearningSession.Select(report, mode, true);
+            var known = new HashSet<string>();
+            foreach (var it in items) known.Add(it.ItemId);
+            int added = 0;
+            foreach (var it in LearningSession.EligibleItems) if (known.Add(it.ItemId)) { items.Add(it); added++; }
+            if (added == 0) return 0;
+            BuildDots(); UpdateProgress();
+            gameButton.interactable = review == null && LearningSession.EligibleItems.Count >= GameConfig.PartialMinEligibleItems;
+            gameHint.gameObject.SetActive(true);
+            gameHint.text = $"+{added} từ mới vừa được nạp · bộ thẻ đang có {items.Count} từ";
+            return added;
         }
 
         void Step(int delta)
@@ -235,7 +272,7 @@ namespace MP1.Library
             gameHint.gameObject.SetActive(review == null);
             int min = LearningSession.IsPartial ? GameConfig.PartialMinEligibleItems : GameConfig.Selected.MinEligibleItems;
             gameButton.interactable = review == null && LearningSession.EligibleItems.Count >= min;
-            gameHint.text = gameButton.interactable ? "" : $"Cần ít nhất {min} từ dùng được để chơi.";
+            gameHint.text = gameButton.interactable ? (LearningSession.IsPartial ? "Bộ từ vẫn đang được nạp · từ mới sẽ tự thêm vào cuối bộ thẻ" : "") : $"Cần ít nhất {min} từ dùng được để chơi.";
             BuildDots();
             emptyText.gameObject.SetActive(items.Count == 0);
             emptyText.text = rep == null ? "Chưa chọn pack. Quay lại Thư viện để chọn." : "Không có mục nào cho chế độ này.";

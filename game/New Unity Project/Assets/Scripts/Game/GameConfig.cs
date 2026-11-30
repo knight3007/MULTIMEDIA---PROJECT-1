@@ -1,4 +1,5 @@
 using System;
+using MP1.Content;
 
 namespace MP1.Game
 {
@@ -20,26 +21,42 @@ namespace MP1.Game
         public Difficulty Difficulty = Difficulty.Normal;
         public HintMode Hint = HintMode.TextOnly;
         public AnswerMode Answer = AnswerMode.FullWord;
+        /// <summary>R10 Expert custom: the clue is the word in the other language (show JA type EN, show EN type JA) instead of the Vietnamese meaning.</summary>
+        public bool CrossClue;
+        public string ClueFor(LearningItem item) => CrossClue && !string.IsNullOrEmpty(item?.CrossText) ? item.CrossText : item?.Meaning;
         public TargetingMode Targeting = TargetingMode.Hybrid;
 
         public int StartingHp = 4;
-        public float BaseFallSeconds = 15f;      // spawn to defense line for terms up to LengthAllowanceUnits
+        public float BaseFallSeconds = 13f;      // spawn to defense line for terms up to LengthAllowanceUnits
         public int LengthAllowanceUnits = 8;
         public float SecondsPerExtraUnit = 0.6f;
         public float MaxExtraSeconds = 8f;
-        public float MinSpawnInterval = 6f;
+        public float MinSpawnInterval = 5f;
         public float FirstSpawnDelay = 1.5f;
         public int MaxConcurrent = 3;
         public float HiddenRatio = 0.5f;         // Fill-in-the-Blank only
         public float ScoreMultiplier = 1.5f;     // difficulty multiplier, spec §5
-        public int SessionSpawns = 30;           // spec: 3 waves x 10 spawn events
+        public int SessionSpawns = 30;           // spec: 3 waves x 10 spawn events; R-004 presets: Easy 3 waves, others 5 (D-074)
         public int ItemsPerWave = 10;
         public int PointsPerCorrect = 100;       // base points before difficulty and combo multipliers
         public int WaveCount = 3;
         public float WavePauseSeconds = 3f;
         public float WaveFallSpeedup = 1.1f;     // each wave falls 10% faster than the previous one
         public float WaveSpawnFactor = 0.95f;    // each wave's minimum spawn interval is 5% shorter
-        public int ComboCapSteps = 5;            // combo bonus 0.1 per previous consecutive correct, capped at +0.5
+        public int EchoSpacing = 4;              // R-004 S1 (D-076): a missed word comes back after at least this many other spawns
+        // R-004 S2 (D-078): chance that a spawn is Shielded or a Splitter, and the first 0-based wave each may appear in.
+        public float ShieldChance, SplitChance;
+        public int ShieldFromWave = 1, SplitFromWave = 2;
+        public const float FragmentSpeedFactor = 0.8f;
+        public const float FinalWaveSpawnFactor = 0.8f, FinalWaveKindBoost = 1.5f;
+        public const int FinalWaveCapBonus = 1;
+        /// <summary>R-004 S3 (D-079): run events (shower, beacon, eclipse, quiet orbit, memory echo, supply cache). Off in plain configs.</summary>
+        public bool Events;
+        public bool Adaptive;
+        public bool Bosses;
+        public float BossSeconds = 75f;
+        public const float JapaneseBossFactor = 1.3f;
+        public bool DevInvincible;               // dev flag -g006Invincible (D-077): breaches cost no HP, for bot captures only
         public float SpeechStaleSeconds = 1.5f;  // a waiting pronunciation older than this is dropped (D-048)
         public const int PartialMinEligibleItems = 5;
         public int MinEligibleItems = 10;        // spec: no Start below ten distinct eligible items
@@ -53,19 +70,37 @@ namespace MP1.Game
         {
             var c = Clone();
             c.Difficulty = d;
+            c.Adaptive = d != Difficulty.Easy;
             switch (d)
             {
-                case Difficulty.Easy: c.Set(5, 18f, 7f, 2, 0.25f, 1f); break;
-                case Difficulty.Normal: c.Set(4, 15f, 6f, 3, 0.5f, 1.5f); break;
-                case Difficulty.Hard: c.Set(3, 12f, 5f, 4, 0.75f, 2f); break;
-                case Difficulty.Expert: c.Set(2, 10f, 4f, 5, 0.9f, 3f); break;
+                case Difficulty.Easy: c.Set(5, 18f, 7f, 2, 0.25f, 1f, 3); break;
+                // D-087 (owner, 2026-11-30): Normal a little harder, Hard less crowded (cap 3), the old Hard became Expert.
+                case Difficulty.Normal: c.Set(4, 12f, 4.6f, 3, 0.55f, 1.5f, 5); break;
+                case Difficulty.Hard: c.Set(3, 11f, 4.3f, 3, 0.65f, 1.75f, 5); break;
+                case Difficulty.Expert: c.Set(3, 10f, 4f, 4, 0.75f, 2.5f, 5); break;
+            }
+            switch (d)
+            {
+                case Difficulty.Easy: c.Events = true; c.Bosses = true; c.BossSeconds = 90f; c.ShieldChance = 0.15f; c.SplitChance = 0.1f; break;
+                case Difficulty.Normal: c.Events = true; c.Bosses = true; c.BossSeconds = 72f; c.ShieldChance = 0.22f; c.SplitChance = 0.17f; break;
+                case Difficulty.Hard: c.Events = true; c.Bosses = true; c.BossSeconds = 68f; c.ShieldChance = 0.23f; c.SplitChance = 0.18f; break;
+                case Difficulty.Expert: c.Events = true; c.Bosses = true; c.BossSeconds = 65f; c.ShieldChance = 0.25f; c.SplitChance = 0.2f; break;
             }
             return c;
         }
 
-        void Set(int hp, float fall, float spawn, int max, float hidden, float mult)
+        /// <summary>S2 meteor kind for one spawn from a uniform roll in [0,1): 0 Drifter, 1 Shielded, 2 Splitter.</summary>
+        public int KindFor(int wave, double roll)
+        {
+            if (roll < ShieldChance) return wave >= ShieldFromWave ? 1 : 0;
+            if (roll < ShieldChance + SplitChance) return wave >= SplitFromWave ? 2 : 0;
+            return 0;
+        }
+
+        void Set(int hp, float fall, float spawn, int max, float hidden, float mult, int waves)
         {
             StartingHp = hp; BaseFallSeconds = fall; MinSpawnInterval = spawn; MaxConcurrent = max; HiddenRatio = hidden; ScoreMultiplier = mult;
+            WaveCount = waves; SessionSpawns = waves * ItemsPerWave;
         }
 
         /// <summary>Fall time grows for long terms so they stay answerable (spec §5).</summary>
@@ -81,12 +116,23 @@ namespace MP1.Game
 
         public float SpawnInterval(int wave) => MinSpawnInterval * (float)Math.Pow(WaveSpawnFactor, Math.Max(0, wave));
 
-        /// <summary>Spec §5: round(base x difficulty x (1 + min(0.1 x combo, 0.5))), rounded once, half away from zero.</summary>
-        public int PointsFor(int comboBefore)
+        /// <summary>D-075 combo tiers: 5, 10 and 20 consecutive correct answers start tiers 1-3.</summary>
+        public static readonly int[] ComboTierStarts = { 0, 5, 10, 20 };
+        static readonly decimal[] ComboTierBonus = { 1m, 1.1m, 1.25m, 1.5m };
+
+        public static int ComboTier(int combo)
         {
-            int steps = Math.Min(Math.Max(0, comboBefore), ComboCapSteps);
-            return (int)Math.Round((decimal)PointsPerCorrect * (decimal)ScoreMultiplier * (10 + steps) / 10m, MidpointRounding.AwayFromZero);
+            int t = 0;
+            while (t + 1 < ComboTierStarts.Length && combo >= ComboTierStarts[t + 1]) t++;
+            return t;
         }
+
+        /// <summary>D-075: a miss drops one tier (to the start of the tier below) instead of resetting the combo to 0.</summary>
+        public static int DropComboTier(int combo) => ComboTierStarts[Math.Max(0, ComboTier(combo) - 1)];
+
+        /// <summary>round(base x difficulty x tier bonus of the combo before this answer), rounded once, half away from zero.</summary>
+        public int PointsFor(int comboBefore) =>
+            (int)Math.Round((decimal)PointsPerCorrect * (decimal)ScoreMultiplier * ComboTierBonus[ComboTier(Math.Max(0, comboBefore))], MidpointRounding.AwayFromZero);
 
         public bool ShowsFirstUnit => Hint == HintMode.TextOnly;
 

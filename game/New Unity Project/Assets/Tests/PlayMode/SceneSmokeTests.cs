@@ -81,10 +81,31 @@ namespace MP1.Tests
             yield return null;
             var buttons = Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             Assert.IsFalse(buttons.Any(b => b.name == "Flashcard"), "G-005 cancelled: Flashcard merged into the Vocabulary Library");
-            foreach (var name in new[] { "Settings" })
-                Assert.IsFalse(buttons.Single(b => b.name == name).interactable, $"{name} must be visibly unavailable");
-            foreach (var name in new[] { "PlayGame", "Library", "Exit", "TypographyInput", "GameplaySandbox", "MediaProbe" })
+            foreach (var name in new[] { "PlayGame", "Library", "Exit", "Settings", "TypographyInput", "GameplaySandbox", "MediaProbe" })
                 Assert.IsTrue(buttons.Single(b => b.name == name).interactable, $"{name} works");
+        }
+
+        [UnityTest]
+        public IEnumerator SettingsOpenChangeVolumeAndClose()
+        {
+            int oldMaster = MP1.UI.GameSettings.MasterStep;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("MainMenu");
+                yield return null;
+                var view = Object.FindFirstObjectByType<MP1.UI.SettingsView>(FindObjectsInactive.Include);
+                Assert.IsFalse(view.IsOpen, "settings start closed");
+                var buttons = Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                buttons.Single(b => b.name == "Settings").onClick.Invoke();
+                Assert.IsTrue(view.IsOpen);
+                MP1.UI.GameSettings.MasterStep = 5;
+                buttons.Single(b => b.name == "MasterUp").onClick.Invoke();
+                Assert.AreEqual(6, MP1.UI.GameSettings.MasterStep);
+                Assert.AreEqual(0.6f, AudioListener.volume, 1e-4, "master volume reaches the engine");
+                buttons.Single(b => b.name == "CloseSettings").onClick.Invoke();
+                Assert.IsFalse(view.IsOpen);
+            }
+            finally { MP1.UI.GameSettings.MasterStep = oldMaster; AudioListener.volume = 1f; }
         }
 
         [UnityTest]

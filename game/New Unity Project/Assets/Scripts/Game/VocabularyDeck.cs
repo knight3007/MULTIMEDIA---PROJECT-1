@@ -21,6 +21,8 @@ namespace MP1.Game
         readonly List<string> cycle = new List<string>();
         readonly List<string> waveIssued = new List<string>();
         string lastIssued, previousIssued;
+        readonly List<(string id, int due)> echoes = new List<(string id, int due)>();
+        bool lastWasEcho;
 
         public int Issued { get; private set; }
         public int Seed { get; }
@@ -52,9 +54,17 @@ namespace MP1.Game
             int pick = Find(id => !Active(id) && id != lastIssued && !waveIssued.Contains(id));
             if (pick < 0) pick = Find(id => !Active(id) && id != lastIssued);
             if (pick < 0) pick = Find(id => !Active(id));
-            if (pick < 0) return null; // every remaining item of this cycle is on screen: postpone, nothing is skipped
-            string chosen = cycle[pick];
-            cycle.RemoveAt(pick);
+            // Never two echoes in a row, so a run of misses cannot starve the cycle (at least every other spawn is new coverage).
+            int echo = lastWasEcho ? -1 : echoes.FindIndex(e => Issued >= e.due && !Active(e.id) && e.id != lastIssued);
+            string chosen;
+            lastWasEcho = echo >= 0;
+            if (echo >= 0) { chosen = echoes[echo].id; echoes.RemoveAt(echo); }   // D-076: an echo is an extra appearance, the cycle is untouched
+            else
+            {
+                if (pick < 0) return null; // every remaining item of this cycle is on screen: postpone, nothing is skipped
+                chosen = cycle[pick];
+                cycle.RemoveAt(pick);
+            }
             previousIssued = lastIssued;
             lastIssued = chosen;
             waveIssued.Add(chosen);
@@ -63,11 +73,37 @@ namespace MP1.Game
             return chosen;
         }
 
+        /// <summary>R-004 S1 (D-076): a missed word comes back once, after at least <paramref name="spacing"/> other spawns.
+        /// One pending echo per word; ignored after the session's last spawn.</summary>
+        public void Echo(string id, int spacing)
+        {
+            if (id == null || !ids.Contains(id) || echoes.Exists(e => e.id == id)) return;
+            echoes.Add((id, Issued + Math.Max(1, spacing)));
+        }
+
+        public int PendingEchoes => echoes.Count;
+        /// <summary>True when the last <see cref="Next"/> gave a missed word back (Memory Echo cue).</summary>
+        public bool LastWasEcho => lastWasEcho;
+        /// <summary>Marked "Chưa thuộc" when the deck was made.</summary>
+        public bool IsWeak(string id) => weak.Contains(id);
+
+        /// <summary>R-004 S2: a word for a shield or a fragment, outside the spawn count and the deck cycle. Never on screen,
+        /// never the word just issued; words not marked weak first. Null when nothing fits.</summary>
+        public string Extra(ICollection<string> activeIds, Predicate<string> ok = null)
+        {
+            var pool = ids.FindAll(id => id != lastIssued && (activeIds == null || !activeIds.Contains(id)) && (ok == null || ok(id)));
+            if (pool.Count == 0) return null;
+            var calm = pool.FindAll(id => !weak.Contains(id));
+            var from = calm.Count > 0 ? calm : pool;
+            return from[rng.Next(from.Count)];
+        }
+
         /// <summary>Undo the last <see cref="Next"/> when the spawn had to be postponed (no free lane): the item goes back to the front of its cycle.</summary>
         public void Requeue(string id)
         {
             if (id == null || id != lastIssued) return;
-            cycle.Insert(0, id);
+            if (lastWasEcho) echoes.Insert(0, (id, 0)); else cycle.Insert(0, id);   // a postponed echo stays an echo
+            lastWasEcho = false;
             waveIssued.Remove(id);
             lastIssued = previousIssued;
             Issued--;

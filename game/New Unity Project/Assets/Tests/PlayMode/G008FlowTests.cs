@@ -93,7 +93,7 @@ namespace MP1.Tests
             Assert.AreEqual(SessionState.Victory, G.Session.State);
             Assert.IsTrue(bannerSeen, "wave 2 banner shown during the transition");
             Assert.AreEqual((3, 3), (G.Session.WavesStarted, G.Session.WaveCount));
-            Assert.AreEqual(150 + 165 + 180 + 195 + 210 + 225, G.Session.Score, "Normal x1.5 with combo, awarded once per meteor");
+            Assert.AreEqual(5 * 150 + 165, G.Session.Score, "Normal x1.5, combo tier 1 from the 6th meteor (D-075), awarded once per meteor");
             Assert.AreEqual(6, G.Session.MaxCombo);
             Assert.IsTrue(G.EndPanelVisible);
             StringAssert.Contains("×6", G.ResultsText());
@@ -155,7 +155,7 @@ namespace MP1.Tests
             var last = three[2].Item;
             if (G.LastSpoken.ItemId == last.ItemId)
                 Assert.AreSame(LearningSession.EligibleItems.Single(i => i.ItemId == last.ItemId).Audio, G.LastSpoken.Audio, "selected-language clip");
-            Assert.AreEqual(150 + 165 + 180, G.Session.Score);
+            Assert.AreEqual(3 * 150, G.Session.Score);
         }
 
         [UnityTest]

@@ -28,6 +28,7 @@ namespace MP1.Library
             public double LoadMs;
             public string DisplayName;
             public bool Imported;
+            public string JobId;   // R9: imported packs key their planet and NEW badge on the import job
             public System.DateTime Created;
         }
 
@@ -37,6 +38,9 @@ namespace MP1.Library
         [SerializeField] Button englishButton, japaneseButton, reviewButton, openButton, rescanButton, showAllButton, playEnglishButton, playJapaneseButton;
         [SerializeField] TMP_Text playHint;
         [SerializeField] TMP_InputField pathInput;
+        [SerializeField] TMP_InputField renameInput;   // R10: rename the locked pack in place
+        [SerializeField] Button renameButton, titleButton;
+        bool renaming; int renameEndFrame = -10;
         [SerializeField] Button importButton, activeJobButton, promoteButton;
         [SerializeField] TMP_Text importStatus;
         [SerializeField] Sprite[] planetSprites;
@@ -48,6 +52,8 @@ namespace MP1.Library
         Button backButton;
         float scanShownUntil;
         [SerializeField] Image formingPlanet, formingRing;
+        [SerializeField] RectTransform jobFill;   // R10 import progress inside the job button
+        [SerializeField] Image jobFillImage;
         [SerializeField] Button learnButton, playButton;
         [SerializeField] Image detailPlanet;
         [SerializeField] Sprite routeDot;
@@ -112,6 +118,9 @@ namespace MP1.Library
             playButton.onClick.AddListener(() => PlayGame(drawerMode));
             reviewButton.onClick.AddListener(() => OpenPreview(LearningMode.EnglishToVietnamese, true));
             openButton.onClick.AddListener(OpenTypedPath);
+            if (renameButton != null) renameButton.onClick.AddListener(BeginRename);
+            if (titleButton != null) titleButton.onClick.AddListener(BeginRename);
+            if (renameInput != null) renameInput.onEndEdit.AddListener(_ => EndRename());
             rescanButton.onClick.AddListener(() => { if (scan != null || Time.unscaledTime < scanShownUntil) return; Cache = null; StartScan(); });   // one scan at a time
             showAllButton.onClick.AddListener(() => { ShowAll = !ShowAll; ShowList(); });
             playEnglishButton.onClick.AddListener(() => PlayGame(LearningMode.EnglishToVietnamese));
@@ -169,6 +178,13 @@ namespace MP1.Library
             if (loading && rescanButton.GetComponent<ButtonFx>() is ButtonFx fx) fx.Pulse();   // shimmer runs inside the button while scanning
             SetLabel(rescanButton, loading ? "      Đang quét…" : "Quét lại");
             if (Time.unscaledTime >= nextJobRefresh) { nextJobRefresh = Time.unscaledTime + 1f; UpdateJobPlanet(); }
+            if (jobFill != null && activeJobButton.gameObject.activeSelf)
+            {
+                float w = ((RectTransform)activeJobButton.transform).rect.width;
+                jobShown = MotionSettings.Reduced ? jobTarget : Mathf.Lerp(jobShown, jobTarget, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+                jobFill.sizeDelta = new Vector2(w * jobShown, 0);
+                if (jobFillImage != null) jobFillImage.color = new Color(0.35f, 0.85f, 1f, MotionSettings.Reduced ? 0.6f : 0.5f + 0.15f * Mathf.Sin(Time.unscaledTime * 4f));
+            }
             if (formingPlanet != null && formingPlanet.gameObject.activeSelf)
                 formingPlanet.transform.localScale = Vector3.one * (MotionSettings.Reduced ? 1f : 1f + 0.04f * Mathf.Sin(Time.unscaledTime * 3f));
             // Owner R7c: arrows scan the chart (focus + tick), Enter locks the focused planet, Enter again opens its flashcards.
@@ -176,7 +192,8 @@ namespace MP1.Library
             var current = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             bool onChart = current == null || current.GetComponent<PlanetNode>() != null;
             bool onNav = current != null && current.GetComponent<Button>() is Button cb && System.Array.IndexOf(NavButtons(), cb) >= 0;
-            if (!pathInput.isFocused && (onChart || onNav))
+            if (renaming) SceneNav.BlockEscapeFrame = Time.frameCount + 1;   // Esc cancels the rename, it does not leave the Library
+            if (!pathInput.isFocused && !renaming && Time.frameCount > renameEndFrame + 1 && (onChart || onNav))
             {
                 var d = Input.GetKeyDown(KeyCode.UpArrow) ? Vector2Int.up : Input.GetKeyDown(KeyCode.DownArrow) ? Vector2Int.down
                       : Input.GetKeyDown(KeyCode.LeftArrow) ? Vector2Int.left : Input.GetKeyDown(KeyCode.RightArrow) ? Vector2Int.right : Vector2Int.zero;
@@ -203,7 +220,8 @@ namespace MP1.Library
                 var e = opening.Result;
                 var jobs = PipelineServices.Jobs().All();
                 e.DisplayName = DisplayName(e, jobs, PipelineServices.OutputRoot);
-                e.Imported = ImportFor(e, jobs, PipelineServices.OutputRoot) != null;
+                var ij = ImportFor(e, jobs, PipelineServices.OutputRoot); e.Imported = ij != null; e.JobId = ij?.job_id;
+                e.DisplayName = CustomName(e) ?? e.DisplayName;
                 opening = null;
                 if (!Cache.Exists(c => string.Equals(c.ManifestPath, e.ManifestPath, System.StringComparison.OrdinalIgnoreCase))) Cache.Insert(0, e);
                 ShowList();
@@ -270,14 +288,15 @@ namespace MP1.Library
                 if (row.transform.Find("Planet") is Transform planet)
                 {
                     var image = planet.GetComponent<Image>();
-                    image.sprite = PlanetFor(e.Load.Pack?.PackId ?? e.ManifestPath, planetSprites);
+                    image.sprite = PlanetFor(PlanetKey(e), planetSprites);
                     image.color = Usable(e) ? Color.white : new Color(1, 1, 1, 0.4f);
                 }
                 var entry = e;
                 int rowIndex = index;
-                row.onClick.AddListener(() => { focusIndex = rowIndex; if (EnterHeld()) Confirm(); else { Select(entry); OpenDrawer(); Play(lockSound); } });
+                if (row.transform.Find("NewBadge") is Transform badge) badge.gameObject.SetActive(IsNew(e));
+                row.onClick.AddListener(() => { focusIndex = rowIndex; if (EnterHeld()) Confirm(); else { Select(entry); OpenDrawer(); Play(lockSound); Seen(entry); } });
                 row.navigation = new Navigation { mode = Navigation.Mode.None };   // the chart handles arrows itself
-                if (row.GetComponent<PlanetNode>() is PlanetNode node) { int seed = PlanetIndex(e.Load.Pack?.PackId ?? e.ManifestPath, 997); node.Setup(PlanetSize(e), seed, seed % 3 == 0); }
+                if (row.GetComponent<PlanetNode>() is PlanetNode node) { int seed = PlanetIndex(PlanetKey(e), 997); node.Setup(PlanetSize(e), seed, seed % 3 == 0); }
                 rows.Add(row);
                 rowEntries.Add(entry);
                 if (index > 0) lines.Add(Route(PlanetPosition(index - 1) + NodeCenter, PlanetPosition(index) + NodeCenter));
@@ -293,7 +312,90 @@ namespace MP1.Library
             unchecked { uint hash = 2166136261; foreach (char c in packId ?? "") { hash ^= c; hash *= 16777619; } return (int)(hash % count); }
         }
 
-        public static Sprite PlanetFor(string packId, Sprite[] sprites) => sprites == null || sprites.Length == 0 ? null : sprites[PlanetIndex(packId, sprites.Length)];
+        const string NamePrefix = "mp1.pack_name:";
+        public static string CustomName(Entry e) { string n = PlayerPrefs.GetString(NamePrefix + PlanetKey(e), ""); return n.Length > 0 ? n : null; }
+
+        /// <summary>Owner name for a pack: trimmed, one line, no markup brackets, at most 48 characters; empty restores the default.</summary>
+        public static string CleanName(string raw)
+        {
+            var b = new StringBuilder();
+            foreach (char c in raw ?? "") if (!char.IsControl(c) && c != '<' && c != '>') b.Append(c);
+            string n = b.ToString().Trim();
+            return n.Length > 48 ? n.Substring(0, 48).TrimEnd() : n;
+        }
+
+        void BeginRename()
+        {
+            if (selected == null || renameInput == null || renaming) return;
+            renaming = true;
+            renameInput.gameObject.SetActive(true);
+            detailTitle.gameObject.SetActive(false);
+            renameInput.text = selected.DisplayName ?? Short(selected);
+            renameInput.ActivateInputField(); renameInput.Select();
+        }
+
+        void EndRename()
+        {
+            if (!renaming) return;
+            renaming = false; renameEndFrame = Time.frameCount;   // the Enter that saved must not also open the flashcards
+            string name = CleanName(renameInput.text), key = NamePrefix + PlanetKey(selected);
+            var jobs = PipelineServices.Jobs().All();
+            if (name.Length == 0 || name == DisplayName(selected, jobs, PipelineServices.OutputRoot)) PlayerPrefs.DeleteKey(key);
+            else PlayerPrefs.SetString(key, name);
+            PlayerPrefs.Save();
+            selected.DisplayName = CustomName(selected) ?? DisplayName(selected, jobs, PipelineServices.OutputRoot);
+            if (PlayerPrefs.GetString("LastPackManifest", "") == selected.ManifestPath) PlayerPrefs.SetString("LastPackName", selected.DisplayName);   // menu "Tiếp tục" follows the new name
+            renameInput.gameObject.SetActive(false);
+            detailTitle.gameObject.SetActive(true);
+            ShowDetail(selected); MarkSelected();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        }
+
+        public void RenameSelected(string name) { BeginRename(); renameInput.text = name; EndRename(); }
+
+        public static string PlanetKey(Entry e) => e.JobId ?? e.Load.Pack?.PackId ?? e.ManifestPath;
+
+        // R9: a freshly imported planet is NEW until the player locks onto it once (kept across sessions).
+        const string SeenKey = "mp1.seen_imports";
+        static HashSet<string> SeenSet() => new HashSet<string>(PlayerPrefs.GetString(SeenKey, "").Split('|'));
+        public static bool IsNew(Entry e) => e.Imported && e.JobId != null && !SeenSet().Contains(e.JobId);
+
+        void Seen(Entry e)
+        {
+            if (!IsNew(e)) return;
+            var set = SeenSet(); set.Add(e.JobId); set.Remove("");
+            PlayerPrefs.SetString(SeenKey, string.Join("|", set)); PlayerPrefs.Save();
+            int at = rowEntries.IndexOf(e);
+            if (at >= 0 && rows[at].transform.Find("NewBadge") is Transform badge) badge.gameObject.SetActive(false);
+            MarkSelected();
+        }
+
+        public static Sprite PlanetFor(string packId, Sprite[] sprites) => sprites == null || sprites.Length == 0 ? null : sprites[PlanetSlot(packId, sprites.Length)];
+
+        // R10: each pack keeps one planet for good; a new pack takes the first sprite no other pack holds (owner: no duplicates).
+        const string PlanetSlotsKey = "mp1.planet_slots";
+
+        public static int PlanetSlot(string key, int count)
+        {
+            if (count <= 0) return -1;
+            key = (key ?? "").Replace('\n', ' ').Replace('\t', ' ');
+            var slots = new Dictionary<string, int>();
+            foreach (var line in PlayerPrefs.GetString(PlanetSlotsKey, "").Split('\n'))
+            {
+                var parts = line.Split('\t');
+                if (parts.Length == 2 && int.TryParse(parts[1], out int v)) slots[parts[0]] = v;
+            }
+            if (slots.TryGetValue(key, out int slot) && slot >= 0 && slot < count) return slot;
+            var used = new HashSet<int>(slots.Values);
+            int start = PlanetIndex(key, count);
+            slot = start;
+            for (int k = 0; k < count; k++) if (!used.Contains((start + k) % count)) { slot = (start + k) % count; break; }   // all taken: reuse the hash slot
+            slots[key] = slot;
+            var text = new StringBuilder();
+            foreach (var kv in slots) text.Append(kv.Key).Append('\t').Append(kv.Value).Append('\n');
+            PlayerPrefs.SetString(PlanetSlotsKey, text.ToString()); PlayerPrefs.Save();
+            return slot;
+        }
         const float RowStep = 200f;
         static readonly Vector2 NodeCenter = new Vector2(100, -100);   // planet centre inside a PackRow
         static Vector2 PlanetPosition(int index) => new Vector2(index % 2 == 0 ? 40 : 420, -30 - index * RowStep);   // zig-zag flight route
@@ -342,6 +444,7 @@ namespace MP1.Library
             Select(entry);
             OpenDrawer();
             Play(lockSound);
+            Seen(entry);
         }
 
         Button[] NavButtons() => new[] { backButton, importButton, activeJobButton, rescanButton, englishButton, japaneseButton, learnButton, playButton };
@@ -399,18 +502,34 @@ namespace MP1.Library
             sfx.PlayOneShot(clip);
         }
 
+        float jobTarget, jobShown, nextJobPoll;
+        bool polling;
+
+        /// <summary>R10: the Library refreshes the job state itself, so a finished job stops showing as running here.</summary>
+        async void PollJob(ImportJob job)
+        {
+            if (polling || job == null || Time.unscaledTime < nextJobPoll) return;
+            polling = true; nextJobPoll = Time.unscaledTime + 5f;
+            try { await new JobMonitor(PipelineServices.Bridge(), PipelineServices.Jobs(), PipelineServices.OutputRoot).Refresh(job); }
+            catch (System.Exception e) { Debug.LogWarning("Library job poll: " + e.Message); }
+            finally { polling = false; }
+        }
+
         void UpdateJobPlanet()
         {
             var job = PipelineServices.Jobs().Active();
-            if (formingPlanet == null) return;
-            formingPlanet.gameObject.SetActive(job != null);
+            PollJob(job);
+            activeJobButton.gameObject.SetActive(job != null);   // R10: no job, no button
             activeJobButton.interactable = job != null;
+            if (formingPlanet != null) formingPlanet.gameObject.SetActive(job != null);
             if (job == null) return;
             var progress = !string.IsNullOrEmpty(PipelineServices.OutputRoot) && !string.IsNullOrEmpty(job.run_id) && DockerBridge.ValidRunDir(job.run_id)
                 ? RunProgress.Read(Path.Combine(PipelineServices.OutputRoot, job.run_id)) : null;
-            int done = progress?.DoneItems ?? 0, total = Mathf.Max(1, progress?.Total ?? job.item_count);
-            SetLabel(activeJobButton, $"Đang tạo bộ từ… {done}/{total}");
-            if (formingRing != null) formingRing.fillAmount = done / (float)total;
+            int total = Mathf.Max(1, progress?.Total > 0 ? progress.Total : job.item_count);
+            float fraction = progress == null ? 0f : progress.Fraction(total);
+            SetLabel(activeJobButton, $"Đang tạo bộ từ · {Mathf.RoundToInt(fraction * 100)}%");
+            if (formingRing != null) formingRing.fillAmount = fraction;
+            jobTarget = fraction;
         }
 
         static string Short(Entry e) => e.Load.Pack != null ? $"{e.Load.Pack.PackId.Substring(0, 13)}… v{e.Load.Pack.PackVersion}" : Path.GetFileName(Path.GetDirectoryName(e.ManifestPath));
@@ -430,7 +549,8 @@ namespace MP1.Library
             foreach (var entry in entries)
             {
                 entry.DisplayName = DisplayName(entry, jobs, outputRoot);
-                entry.Imported = ImportFor(entry, jobs, outputRoot) != null;
+                var ij = ImportFor(entry, jobs, outputRoot); entry.Imported = ij != null; entry.JobId = ij?.job_id;
+                entry.DisplayName = CustomName(entry) ?? entry.DisplayName;
             }
         }
 
@@ -523,7 +643,7 @@ namespace MP1.Library
                 return;
             }
             detailTitle.text = $"<noparse>{e.DisplayName ?? Short(e)}</noparse>";
-            if (detailPlanet != null) detailPlanet.sprite = PlanetFor(e.Load.Pack?.PackId ?? e.ManifestPath, planetSprites);
+            if (detailPlanet != null) detailPlanet.sprite = PlanetFor(PlanetKey(e), planetSprites);
             detailStatus.text = has ? "Sẵn sàng học" : "Bộ từ cần kiểm tra";
             if (!has)
             {
@@ -567,7 +687,7 @@ namespace MP1.Library
                 bool on = rowEntries[i] == selected;
                 if (rows[i].GetComponent<PlanetNode>() is PlanetNode node) node.Selected = on;
                 var label = rows[i].GetComponentInChildren<TMP_Text>();
-                string sector = $"SEC-{i + 1:00}";
+                string sector = $"SEC-{i + 1:00}" + (IsNew(rowEntries[i]) ? " · <color=#FFC857>MỚI</color>" : "");
                 label.text = (on ? $"<size=72%><color=#59D8FF>{sector} · ĐANG CHỌN</color></size>\n" : $"<size=72%><color=#5F86A0>{sector}</color></size>\n") + RowText(rowEntries[i]);
                 if (rows[i].transform.Find("MasteryRing") is Transform ring) ring.GetComponent<TMP_Text>().text = rowEntries[i].Report == null ? "" : RowMastery(rowEntries[i]);
                 if (rows[i].transform.Find("MasteryArc") is Transform arc) arc.GetComponent<Image>().fillAmount = rowEntries[i].Report == null ? 0f : RowMasteryFraction(rowEntries[i]);

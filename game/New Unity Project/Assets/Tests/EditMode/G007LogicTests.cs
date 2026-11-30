@@ -9,25 +9,31 @@ namespace MP1.Tests
     public class DifficultyPresetTests
     {
         [TestCase(Difficulty.Easy, 5, 18f, 7f, 2, 0.25f)]
-        [TestCase(Difficulty.Normal, 4, 15f, 6f, 3, 0.5f)]
-        [TestCase(Difficulty.Hard, 3, 12f, 5f, 4, 0.75f)]
-        [TestCase(Difficulty.Expert, 2, 10f, 4f, 5, 0.9f)]
+        [TestCase(Difficulty.Normal, 4, 12f, 4.6f, 3, 0.55f)]   // D-087 ladder
+        [TestCase(Difficulty.Hard, 3, 11f, 4.3f, 3, 0.65f)]
+        [TestCase(Difficulty.Expert, 3, 10f, 4f, 4, 0.75f)]
         public void PresetsFollowSpecTable(Difficulty d, int hp, float fall, float spawn, int max, float ratio)
         {
             var c = new GameConfig { Hint = HintMode.NoHint, Answer = AnswerMode.FillInTheBlank }.WithDifficulty(d);
             Assert.AreEqual((hp, fall, spawn, max, ratio), (c.StartingHp, c.BaseFallSeconds, c.MinSpawnInterval, c.MaxConcurrent, c.HiddenRatio));
             Assert.AreEqual((HintMode.NoHint, AnswerMode.FillInTheBlank), (c.Hint, c.Answer), "player modes kept");
-            Assert.AreEqual(30, c.SessionSpawns, "finite 30-meteor session");
+            Assert.AreEqual(d == Difficulty.Easy ? 30 : 50, c.SessionSpawns, "finite session: Easy 3 waves, others 5 (D-074)");
+            Assert.AreEqual(c.SessionSpawns / c.ItemsPerWave, c.WaveCount);
             Assert.AreEqual(fall + 0.6f * 4, c.FallSeconds("abcdefghijkl"), 1e-4, "long-word allowance kept");
         }
 
         [Test]
-        public void NormalPresetEqualsG006Baseline()
+        public void DifficultyLadderD087()
         {
             var g006 = new GameConfig();
             var n = g006.WithDifficulty(Difficulty.Normal);
-            Assert.AreEqual((g006.StartingHp, g006.BaseFallSeconds, g006.MinSpawnInterval, g006.MaxConcurrent, g006.PointsPerCorrect),
-                (n.StartingHp, n.BaseFallSeconds, n.MinSpawnInterval, n.MaxConcurrent, n.PointsPerCorrect));
+            var h = g006.WithDifficulty(Difficulty.Hard);
+            var x = g006.WithDifficulty(Difficulty.Expert);
+            Assert.AreEqual((4, 12f, 4.6f, 3), (n.StartingHp, n.BaseFallSeconds, n.MinSpawnInterval, n.MaxConcurrent), "Normal is a little harder than the G-006 baseline");
+            Assert.Less(n.BaseFallSeconds, g006.BaseFallSeconds);
+            Assert.AreEqual((3, 11f, 4.3f, 3), (h.StartingHp, h.BaseFallSeconds, h.MinSpawnInterval, h.MaxConcurrent), "Hard keeps three meteors on screen");
+            Assert.AreEqual((3, 10f, 4f, 4), (x.StartingHp, x.BaseFallSeconds, x.MinSpawnInterval, x.MaxConcurrent), "Expert is the old Hard");
+            Assert.IsTrue(n.Adaptive && h.Adaptive && x.Adaptive);
         }
     }
 
@@ -216,6 +222,102 @@ namespace MP1.Tests
             Assert.LessOrEqual(y + stackTop, SpawnLayout.SafeTop(5.4f));
             Assert.Greater(SpawnLayout.SafeTop(5.4f), 4.2f, "HUD band is about 112 of 1080 px");
             Assert.Less(SpawnLayout.SafeTop(5.4f), 5.4f - 1.0f);
+        }
+    }
+}
+
+namespace MP1.Tests
+{
+    public class ResultsGradeTests
+    {
+        [TestCase(1.0, true, 0, "S")]
+        [TestCase(1.0, true, 1, "A")]
+        [TestCase(0.9, true, 2, "A")]
+        [TestCase(0.75, true, 5, "B")]
+        [TestCase(0.55, true, 9, "C")]
+        [TestCase(0.2, true, 20, "D")]
+        [TestCase(0.95, false, 0, "C")]
+        [TestCase(0.3, false, 9, "D")]
+        public void GradeFollowsWordAccuracyAndOutcome(double acc, bool win, int missed, string grade)
+            => Assert.AreEqual(grade, MP1.Game.ResultsView.GradeFor(acc, win, missed));
+
+        [Test]
+        public void NoResolvedWordsGradesD() => Assert.AreEqual("D", MP1.Game.ResultsView.GradeFor(null, true, 0));
+    }
+}
+
+namespace MP1.Tests
+{
+    public class NewPlanetBadgeTests
+    {
+        [Test]
+        public void OnlyUnseenImportsAreNew()
+        {
+            const string key = "mp1.seen_imports";
+            string old = UnityEngine.PlayerPrefs.GetString(key, "");
+            try
+            {
+                UnityEngine.PlayerPrefs.SetString(key, "job-seen");
+                Assert.IsTrue(MP1.Library.VocabularyLibraryController.IsNew(new MP1.Library.VocabularyLibraryController.Entry { Imported = true, JobId = "job-fresh" }));
+                Assert.IsFalse(MP1.Library.VocabularyLibraryController.IsNew(new MP1.Library.VocabularyLibraryController.Entry { Imported = true, JobId = "job-seen" }));
+                Assert.IsFalse(MP1.Library.VocabularyLibraryController.IsNew(new MP1.Library.VocabularyLibraryController.Entry { Imported = false }), "bundled packs are never NEW");
+            }
+            finally { UnityEngine.PlayerPrefs.SetString(key, old); }
+        }
+    }
+}
+
+namespace MP1.Tests
+{
+    public class PlanetSlotTests
+    {
+        [Test]
+        public void PacksGetDistinctStablePlanets()
+        {
+            const string key = "mp1.planet_slots";
+            string old = UnityEngine.PlayerPrefs.GetString(key, "");
+            try
+            {
+                UnityEngine.PlayerPrefs.SetString(key, "");
+                int a = MP1.Library.VocabularyLibraryController.PlanetSlot("pack-a", 2), b = MP1.Library.VocabularyLibraryController.PlanetSlot("pack-b", 2);
+                Assert.AreNotEqual(a, b, "a second pack never reuses a free planet");
+                Assert.AreEqual(a, MP1.Library.VocabularyLibraryController.PlanetSlot("pack-a", 2), "a pack keeps its planet");
+                Assert.AreEqual(b, MP1.Library.VocabularyLibraryController.PlanetSlot("pack-b", 2));
+            }
+            finally { UnityEngine.PlayerPrefs.SetString(key, old); }
+        }
+    }
+}
+
+namespace MP1.Tests
+{
+    public class PackRenameTests
+    {
+        [TestCase("  Từ vựng tuần 1  ", "Từ vựng tuần 1")]
+        [TestCase("a<b>c", "abc")]
+        [TestCase("line\nbreak", "linebreak")]
+        [TestCase("   ", "")]
+        public void CleanNameKeepsOneSafeLine(string raw, string expected) => Assert.AreEqual(expected, MP1.Library.VocabularyLibraryController.CleanName(raw));
+
+        [Test]
+        public void CleanNameCapsLength() => Assert.AreEqual(48, MP1.Library.VocabularyLibraryController.CleanName(new string('x', 80)).Length);
+    }
+}
+
+namespace MP1.Tests
+{
+    public class CrossClueTests
+    {
+        [Test]
+        public void ExpertCrossClueShowsTheOtherLanguage()
+        {
+            var item = new LearningItem { SourceText = "planet", CrossText = "わくせい", Meaning = "hành tinh" };
+            var c = new GameConfig();
+            Assert.AreEqual("hành tinh", c.ClueFor(item), "default clue is the Vietnamese meaning");
+            c.CrossClue = true;
+            Assert.AreEqual("わくせい", c.ClueFor(item));
+            Assert.AreEqual("hành tinh", c.ClueFor(new LearningItem { SourceText = "x", Meaning = "hành tinh" }), "missing cross text falls back");
+            StringAssert.Contains("chéo ngôn ngữ", GameLabels.Summary(c));
         }
     }
 }

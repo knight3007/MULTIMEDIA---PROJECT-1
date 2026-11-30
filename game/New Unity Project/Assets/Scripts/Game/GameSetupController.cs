@@ -21,6 +21,8 @@ namespace MP1.Game
     {
         [SerializeField] TMP_Text packText, countText, explainText, statusText, previewClue, previewAnswer, previewCaption;
         [SerializeField] Button[] difficultyButtons, hintButtons, answerButtons, targetButtons;
+        [SerializeField] Button[] crossButtons;   // R10 Expert only: VI meaning / show JA type EN / show EN type JA
+        [SerializeField] GameObject crossRow, crossTag;
         [SerializeField] Button startButton, nextSampleButton;
         [SerializeField] Button customButton;
         [SerializeField] GameObject customPanel;
@@ -30,7 +32,8 @@ namespace MP1.Game
         public LearningItem Sample { get; private set; }
         public Button StartButton => startButton;
 
-        static readonly Color On = Color.white, Off = new Color(0.52f, 0.62f, 0.7f, 1f);
+        // R8: selected option reads as a lit console key (teal fill, cyan text), the rest stay dark glass.
+        static readonly Color On = new Color32(22, 98, 122, 255), Off = new Color32(16, 30, 52, 215);
         int sampleIndex;
 
         void Start()
@@ -41,9 +44,10 @@ namespace MP1.Game
             for (int i = 0; i < hintButtons.Length; i++) { var h = (HintMode)i; hintButtons[i].onClick.AddListener(() => SetHint(h)); }
             for (int i = 0; i < answerButtons.Length; i++) { var a = (AnswerMode)i; answerButtons[i].onClick.AddListener(() => SetAnswer(a)); }
             for (int i = 0; i < targetButtons.Length; i++) { var t = (TargetingMode)i; targetButtons[i].onClick.AddListener(() => SetTargeting(t)); }
+            if (crossButtons != null) for (int i = 0; i < crossButtons.Length; i++) { int k = i; crossButtons[i].onClick.AddListener(() => SetCross(k)); }
             startButton.onClick.AddListener(StartGame);
             nextSampleButton.onClick.AddListener(() => { sampleIndex++; Refresh(); });
-            if (customButton != null) customButton.onClick.AddListener(() => { customPanel.SetActive(!customPanel.activeSelf); customButton.GetComponentInChildren<TMP_Text>().text = customPanel.activeSelf ? "Tuỳ chỉnh ▴" : "Tuỳ chỉnh ▾"; });
+            if (customButton != null) customButton.onClick.AddListener(() => { customPanel.SetActive(!customPanel.activeSelf); customButton.GetComponentInChildren<TMP_Text>().text = customPanel.activeSelf ? "−  Ẩn tuỳ chỉnh" : "+  Tuỳ chỉnh"; });
             if (Config.Difficulty == Difficulty.Expert && customPanel != null) customPanel.SetActive(true);
             Refresh();
             EventSystem.current.SetSelectedGameObject(startButton.interactable ? startButton.gameObject : difficultyButtons[(int)Config.Difficulty].gameObject);
@@ -63,7 +67,17 @@ namespace MP1.Game
         static T? Parse<T>(string flag) where T : struct =>
             DevArgs.Get(DevCommandLine.Args, flag) is string s && Enum.TryParse<T>(s, true, out var v) ? v : (T?)null;
 
-        public void SetDifficulty(Difficulty d) { Config = Config.WithDifficulty(d); Refresh(); }
+        public void SetDifficulty(Difficulty d) { Config = Config.WithDifficulty(d); if (d != Difficulty.Expert) Config.CrossClue = false; Refresh(); }
+
+        /// <summary>0 = Vietnamese meaning; 1 = show Japanese, type English; 2 = show English, type Japanese (switches the learning language).</summary>
+        public void SetCross(int option)
+        {
+            if (Config.Difficulty != Difficulty.Expert) return;
+            Config.CrossClue = option > 0;
+            var mode = option == 1 ? LearningMode.EnglishToVietnamese : option == 2 ? LearningMode.JapaneseToVietnamese : LearningSession.Mode;
+            if (LearningSession.HasSelection && mode != LearningSession.Mode) LearningSession.Select(LearningSession.Report, mode, LearningSession.IsPartial);
+            Refresh();
+        }
         public void SetHint(HintMode h) { Config.Hint = h; Refresh(); }
         public void SetAnswer(AnswerMode a) { Config.Answer = a; Refresh(); }
         public void SetTargeting(TargetingMode t) { Config.Targeting = t; Refresh(); }
@@ -74,6 +88,10 @@ namespace MP1.Game
             Mark(hintButtons, (int)Config.Hint);
             Mark(answerButtons, (int)Config.Answer);
             Mark(targetButtons, (int)Config.Targeting);
+            bool expert = Config.Difficulty == Difficulty.Expert;
+            if (crossRow != null) crossRow.SetActive(expert);
+            if (crossTag != null) crossTag.SetActive(expert);
+            if (crossButtons != null && crossButtons.Length == 3) Mark(crossButtons, !Config.CrossClue ? 0 : LearningSession.Mode == LearningMode.EnglishToVietnamese ? 1 : 2);
             explainText.text = GameLabels.Explain(Config);
 
             if (!LearningSession.HasSelection)
@@ -120,6 +138,7 @@ namespace MP1.Game
                 group[i].image.color = i == selected ? On : Off;
                 var label = group[i].GetComponentInChildren<TMP_Text>();
                 label.fontStyle = i == selected ? FontStyles.Bold | FontStyles.Underline : FontStyles.Normal; // not colour alone
+                label.color = i == selected ? new Color32(89, 216, 255, 255) : new Color32(243, 247, 255, 255);
             }
         }
 
@@ -130,7 +149,7 @@ namespace MP1.Game
             if (pool.Count == 0) { Sample = null; previewClue.text = "Không có từ nào để xem trước."; previewAnswer.text = ""; return; }
             Sample = pool[sampleIndex % pool.Count];
             string first = Config.ShowsFirstUnit ? System.Globalization.StringInfo.GetNextTextElement(Sample.SourceText, 0) : null;
-            previewClue.text = "<noparse>" + Sample.Meaning + "</noparse>" + (first != null ? $"<color=#59D8FF>  ·  <noparse>{first}</noparse>…</color>" : "");
+            previewClue.text = "<noparse>" + Config.ClueFor(Sample) + "</noparse>" + (first != null ? $"<color=#59D8FF>  ·  <noparse>{first}</noparse>…</color>" : "");
             var puzzle = Config.Answer == AnswerMode.FillInTheBlank ? BlankPuzzle.Create(Sample.SourceText, Config.HiddenRatio, sampleIndex + 1) : null;
             previewAnswer.text = puzzle != null ? "<noparse>" + puzzle.Display() + "</noparse>" : Config.Answer == AnswerMode.FillInTheBlank ? "(từ quá ngắn)" : "…";
             previewCaption.text = puzzle != null ? $"Cần gõ: <noparse>{puzzle.Missing()}</noparse>  ·  đáp án đủ: <noparse>{Sample.SourceText}</noparse>" : $"Đáp án: <noparse>{Sample.SourceText}</noparse>";

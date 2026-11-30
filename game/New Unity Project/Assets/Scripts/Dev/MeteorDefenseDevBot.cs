@@ -38,6 +38,15 @@ namespace MP1.Dev
             {
                 yield return new WaitForSeconds(delay);
                 if (game.Session.State != SessionState.Playing) continue;
+                if (game.JamShotsOnScreen.Count > 0)
+                {
+                    var shot = game.JamShotsOnScreen[0];
+                    foreach (var candidate in game.JamShotsOnScreen)
+                        if (candidate.transform.position.y < shot.transform.position.y) shot = candidate;
+                    if (game.Target >= 0 && game.CurrentInput.Length > 0) game.TypeDraft("");
+                    game.TypeDraft(shot.Character.ToString());
+                    continue;
+                }
                 if (game.Target < 0) { if (game.Config.Targeting == TargetingMode.Manual) game.TabForTests(); continue; }
                 var target = game.Active.Find(v => v.Id == game.Target);
                 if (target == null) continue;

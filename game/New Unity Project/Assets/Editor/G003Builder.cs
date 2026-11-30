@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System.Linq;
+using System.Collections.Generic;
 using System.IO;
 using MP1.Background;
 using MP1.Dev;
@@ -79,6 +80,8 @@ namespace MP1.EditorTools
                 { "UI/hud_stroke.png", new Vector4(32, 32, 32, 32) },
                 { "UI/hud_corners.png", new Vector4(40, 40, 40, 40) },
                 { "UI/hud_tab_fill.png", new Vector4(200, 40, 40, 40) },
+                { "UI/chip_fill.png", new Vector4(14, 14, 14, 14) },
+                { "UI/chip_stroke.png", new Vector4(14, 14, 14, 14) },
                 { "UI/hud_tab_stroke.png", new Vector4(200, 40, 40, 40) },
             };
             foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Art/Sprites" }))
@@ -431,6 +434,10 @@ namespace MP1.EditorTools
                     p.arraySize = arr.Length;
                     for (int k = 0; k < arr.Length; k++) p.GetArrayElementAtIndex(k).objectReferenceValue = arr[k];
                     break;
+                case Color[] cols:
+                    p.arraySize = cols.Length;
+                    for (int k = 0; k < cols.Length; k++) p.GetArrayElementAtIndex(k).colorValue = cols[k];
+                    break;
             }
             so.ApplyModifiedPropertiesWithoutUndo();
         }
@@ -490,7 +497,7 @@ namespace MP1.EditorTools
             var small = Rect("SmallRow", menu, new Vector2(0, 0), Vector2.zero, new Vector2(500, 56));
             var smallLe = small.gameObject.AddComponent<LayoutElement>(); smallLe.minHeight = smallLe.preferredHeight = 56; smallLe.flexibleHeight = 0;
             var row = small.gameObject.AddComponent<HorizontalLayoutGroup>(); row.spacing = 16; row.childForceExpandWidth = true; row.childControlWidth = true; row.childControlHeight = true; row.childForceExpandHeight = false;
-            Ghost(MakeButton("Settings", small, "Cài đặt · chưa có", false, 56));
+            var settingsButton = Ghost(MakeButton("Settings", small, "Cài đặt", true, 56));
             var exit = Ghost(MakeButton("Exit", small, "Thoát", true, 56));
 
             var sys = Rect("PlanetSystem", canvas, new Vector2(0.75f, 0.5f), Vector2.zero, new Vector2(1000, 1000));
@@ -537,6 +544,41 @@ namespace MP1.EditorTools
             var help = Label("Help", dev.transform, "↑ ↓ / Tab chọn · Enter bấm · Esc quay về menu · F2 giảm chuyển động", 20, Muted, regular);
             help.gameObject.AddComponent<LayoutElement>().minHeight = 56;
             var overlay = canvas.gameObject.AddComponent<DevOverlay>(); Set(overlay, "panel", dev.gameObject);
+
+            // R10 settings console (overlay on the menu): master and music volume, reduced motion, fullscreen.
+            var settingsPanel = Overlay("SettingsPanel", canvas, new Vector2(900, 800), out var sp);
+            HudTag("SettingsTag", sp, "HỆ THỐNG // TUỲ CHỈNH PHI THUYỀN", 40, -28, 800);
+            var sTitle = Label("SettingsTitle", sp, "CÀI ĐẶT", 40, Text, display); sTitle.characterSpacing = 6; sTitle.fontSharedMaterial = TitleGlowMaterial();
+            Place(sTitle.rectTransform, 40, -56, 800, 56);
+            Image[] VolumeRow(string name, string label, float y, out Button down, out Button up)
+            {
+                var l = Label(name + "Label", sp, label, 24, Text, medium); Place(l.rectTransform, 40, y - 8, 300, 40);
+                down = Pill(MakeButton(name + "Down", sp, "−", true, 56), false); Place((RectTransform)down.transform, 340, y, 72, 56);
+                var bars = new Image[10];
+                for (int i = 0; i < 10; i++)
+                {
+                    bars[i] = Rect(name + "Bar" + i, sp, new Vector2(0, 1), new Vector2(432 + i * 32, y - 12), new Vector2(24, 32), new Vector2(0, 1)).gameObject.AddComponent<Image>();
+                    bars[i].sprite = S("UI/chip_fill.png"); bars[i].type = Image.Type.Sliced; bars[i].raycastTarget = false;
+                }
+                up = Pill(MakeButton(name + "Up", sp, "+", true, 56), false); Place((RectTransform)up.transform, 762, y, 72, 56);
+                return bars;
+            }
+            var masterBars = VolumeRow("Master", "Âm lượng tổng", -150, out var masterDown, out var masterUp);
+            var musicBars = VolumeRow("Music", "Nhạc nền", -240, out var musicDown, out var musicUp);
+            var motionToggle = Pill(MakeButton("ReducedMotion", sp, "Giảm chuyển động: TẮT", true, 58), false); Place((RectTransform)motionToggle.transform, 40, -340, 794, 58);
+            var fullscreen = Pill(MakeButton("Fullscreen", sp, "Toàn màn hình: BẬT", true, 58), false); Place((RectTransform)fullscreen.transform, 40, -420, 794, 58);
+            var flash = Pill(MakeButton("FlashLevel", sp, "Chớp sáng: BÌNH THƯỜNG", true, 58), false); Place((RectTransform)flash.transform, 40, -500, 794, 58);
+            var slow = Pill(MakeButton("SlowVocabulary", sp, "Chậm từ vựng: TẮT", true, 58), false); Place((RectTransform)slow.transform, 40, -580, 794, 58);
+            var sHint = Label("SettingsHint", sp, "F2 bật/tắt nhanh giảm chuyển động · Esc đóng bảng", 18, Muted, regular, TextAlignmentOptions.Center); Place(sHint.rectTransform, 40, -660, 794, 30);
+            var close = Pill(MakeButton("CloseSettings", sp, "Đóng", true, 64, true), true); Place((RectTransform)close.transform, 300, -708, 300, 64);
+            var settings = settingsPanel.AddComponent<SettingsView>();
+            settingsPanel.SetActive(true);   // SettingsView.Start hides it; an inactive object would never run Start
+            Set(settings, "panel", settingsPanel); Set(settings, "openButton", settingsButton); Set(settings, "closeButton", close);
+            Set(settings, "masterDown", masterDown); Set(settings, "masterUp", masterUp); Set(settings, "musicDown", musicDown); Set(settings, "musicUp", musicUp);
+            Set(settings, "motionButton", motionToggle); Set(settings, "fullscreenButton", fullscreen);
+            Set(settings, "flashButton", flash); Set(settings, "slowButton", slow);
+            Set(settings, "masterBars", masterBars); Set(settings, "musicBars", musicBars);
+            Set(settings, "tick", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/ui_tick.ogg"));
 
             var ctrl = new GameObject("MainMenuController").AddComponent<MainMenuController>();
             Set(ctrl, "playButton", play); Set(ctrl, "libraryButton", library); Set(ctrl, "continueButton", resume); Set(ctrl, "typographyButton", typo); Set(ctrl, "sandboxButton", sandbox); Set(ctrl, "mediaButton", media); Set(ctrl, "exitButton", exit);
@@ -678,6 +720,7 @@ namespace MP1.EditorTools
             var corners = Rect("Corners", plate.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
             Stretch(corners.rectTransform, -8, -8, -8, -8);
             corners.sprite = S("UI/hud_corners.png"); corners.type = Image.Type.Sliced; corners.color = new Color32(140, 235, 255, 200); corners.raycastTarget = false;
+            foreach (var deco in new Component[] { grid, edge, corners }) deco.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;   // decoration, never a layout item when the plate holds a Column
             return plate;
         }
 
@@ -701,7 +744,14 @@ namespace MP1.EditorTools
             Place((RectTransform)import.transform, 1270, -22, 300, 58);
             var activeJob = Pill(MakeButton("ActiveJob", canvas, "Đang tạo bộ từ…", false, 56), false);
             Place((RectTransform)activeJob.transform, 1590, -22, 300, 58);
-            activeJob.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+            var jobLabel = activeJob.GetComponentInChildren<TextMeshProUGUI>(); jobLabel.fontSize = 22;
+            // R10: the button fills left to right with the import progress (clipped copy of the pill).
+            var jobClip = Rect("LoadFill", activeJob.transform, new Vector2(0, 0.5f), Vector2.zero, new Vector2(0, 58), new Vector2(0, 0.5f));
+            jobClip.anchorMin = new Vector2(0, 0); jobClip.anchorMax = new Vector2(0, 1); jobClip.sizeDelta = new Vector2(0, 0);
+            jobClip.gameObject.AddComponent<RectMask2D>();
+            var jobFill = Rect("Fill", jobClip, new Vector2(0, 0.5f), Vector2.zero, new Vector2(300, 58), new Vector2(0, 0.5f)).gameObject.AddComponent<Image>();
+            jobFill.sprite = activeJob.image.sprite; jobFill.type = activeJob.image.type; jobFill.color = new Color32(89, 216, 255, 110); jobFill.raycastTarget = false;
+            jobClip.SetSiblingIndex(jobLabel.transform.GetSiblingIndex());
 
             // Left console: the scrollable star chart.
             var left = Rect("PackList", canvas, new Vector2(0, 1), new Vector2(40, -112), new Vector2(1060, 930), new Vector2(0, 1)).gameObject.AddComponent<Image>();
@@ -766,6 +816,10 @@ namespace MP1.EditorTools
             rowLabel.color = Text; rowLabel.alignment = TextAlignmentOptions.Left; rowLabel.fontSize = 24; rowLabel.lineSpacing = 6;
             rowLabel.textWrappingMode = TextWrappingModes.NoWrap; rowLabel.overflowMode = TextOverflowModes.Ellipsis;
             rowLabel.rectTransform.offsetMin = new Vector2(236, 30); rowLabel.rectTransform.offsetMax = new Vector2(-8, -30);
+            var badge = Rect("NewBadge", row.transform, new Vector2(0, 1), new Vector2(100, -18), new Vector2(86, 30), new Vector2(0.5f, 0.5f)).gameObject.AddComponent<Image>();
+            badge.sprite = S("UI/chip_fill.png"); badge.type = Image.Type.Sliced; badge.color = new Color32(255, 200, 87, 255); badge.raycastTarget = false;
+            var badgeText = Label("Text", badge.transform, "NEW", 17, new Color32(24, 16, 4, 255), display, TextAlignmentOptions.Center); Stretch(badgeText.rectTransform, 0, 0, 0, 0);
+            badgeText.characterSpacing = 4; badge.gameObject.SetActive(false);   // R9: freshly imported planet
             var node = row.gameObject.AddComponent<PlanetNode>();
             Set(node, "planet", planet.rectTransform); Set(node, "shade", shade.rectTransform); Set(node, "ring", ring.rectTransform); Set(node, "arc", arc.rectTransform);
             Set(node, "halo", halo); Set(node, "reticle", reticle); Set(node, "ringImage", ring); Set(node, "ringBack", ringBack); Set(node, "ringFront", ringFront);
@@ -810,7 +864,15 @@ namespace MP1.EditorTools
             dShade.sprite = S("VFX/planet_shade.png"); dShade.color = new Color(1, 1, 1, 0.85f); dShade.raycastTarget = false;
             var dTitle = Label("DetailTitle", right.transform, "", 34, Text, display); Place(dTitle.rectTransform, 34, -58, 480, 50);
             dTitle.textWrappingMode = TextWrappingModes.NoWrap; dTitle.overflowMode = TextOverflowModes.Ellipsis;
-            var dStatus = Label("DetailStatus", right.transform, "", 22, new Color32(131, 226, 177, 255), medium); Place(dStatus.rectTransform, 34, -112, 480, 34);
+            var dStatus = Label("DetailStatus", right.transform, "", 22, new Color32(131, 226, 177, 255), medium); Place(dStatus.rectTransform, 34, -112, 330, 34);
+            // R10: click the name (or "Đổi tên") to rename the pack in place.
+            var titleButton = dTitle.gameObject.AddComponent<Button>(); titleButton.transition = Selectable.Transition.None; titleButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            dTitle.raycastTarget = true;
+            var rename = InputField(right.transform, new Vector2(0, 1), new Vector2(34, -54), new Vector2(480, 56), "Tên bộ từ…");
+            rename.name = "RenameInput"; ((RectTransform)rename.transform).pivot = new Vector2(0, 1);
+            rename.pointSize = 28; rename.characterLimit = 48; rename.lineType = TMP_InputField.LineType.SingleLine;
+            var renameBg = rename.GetComponent<Image>(); renameBg.sprite = S("UI/chip_fill.png"); renameBg.color = new Color32(4, 14, 28, 235);
+            rename.gameObject.SetActive(false);
             var dCounts = Label("DetailCounts", right.transform, "", 22, Text, regular); dCounts.lineSpacing = 14; Place(dCounts.rectTransform, 34, -244, 690, 230);
             var sep = Rect("Divider", right.transform, new Vector2(0, 1), new Vector2(30, -228), new Vector2(700, 1), new Vector2(0, 1)).gameObject.AddComponent<Image>();
             sep.sprite = S("UI/white.png"); sep.color = new Color32(89, 216, 255, 60); sep.raycastTarget = false;
@@ -821,12 +883,12 @@ namespace MP1.EditorTools
             var learn = Pill(MakeButton("LearnFlashcards", actions, "Học flashcard", false, 72, true), true); Place((RectTransform)learn.transform, 34, -626, 692, 74);
             var play = Pill(MakeButton("PlaySelected", actions, "▶  Chơi ngay", false, 60), false); Place((RectTransform)play.transform, 34, -716, 692, 62);
             var playHint = Label("PlayHint", actions, "", 18, Muted, regular); Place(playHint.rectTransform, 34, -796, 692, 60);
+            var renameButton = Ghost(Pill(MakeButton("RenamePack", actions, "Đổi tên", true, 44), false)); Place((RectTransform)renameButton.transform, 372, -106, 150, 44);
+            renameButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 19;
 
             var ctrl = new GameObject("VocabularyLibrary").AddComponent<VocabularyLibraryController>();
-            var planets = new List<Sprite>();
-            for (int i = 0; i <= 9; i++) planets.Add(S($"Planets/kenney_planet{i:00}.png"));
-            for (int i = 0; i < 18; i++) planets.Add(S($"Planets/gen_planet_{i:00}.png"));   // composed from Kenney Planets parts (CC0)
-            Set(ctrl, "planetSprites", planets.ToArray()); Set(ctrl, "detailDrawer", right.gameObject);
+            Set(ctrl, "renameInput", rename); Set(ctrl, "renameButton", renameButton); Set(ctrl, "titleButton", titleButton);
+            Set(ctrl, "planetSprites", PlanetSprites()); Set(ctrl, "detailDrawer", right.gameObject);
             Set(ctrl, "detailPlanet", dPlanet); Set(ctrl, "drawerActions", actions.gameObject); Set(ctrl, "drawerPlanet", planetGroup.gameObject); Set(ctrl, "rescanSpinner", spinner); Set(ctrl, "routeDot", S("UI/route_dot.png"));
             Set(ctrl, "formingPlanet", forming); Set(ctrl, "formingRing", formingRing);
             Set(ctrl, "learnButton", learn); Set(ctrl, "playButton", play);
@@ -836,7 +898,7 @@ namespace MP1.EditorTools
             Set(ctrl, "pathInput", path);
             Set(ctrl, "moveSound", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/ui_tick.ogg"));
             Set(ctrl, "lockSound", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/ui_lock.ogg"));
-            Set(ctrl, "importButton", import); Set(ctrl, "importStatus", importStatus); Set(ctrl, "activeJobButton", activeJob); Set(ctrl, "promoteButton", promote);
+            Set(ctrl, "importButton", import); Set(ctrl, "importStatus", importStatus); Set(ctrl, "activeJobButton", activeJob); Set(ctrl, "jobFill", jobClip); Set(ctrl, "jobFillImage", jobFill); Set(ctrl, "promoteButton", promote);
             Save(scene, "VocabularyLibrary");
         }
 
@@ -921,57 +983,130 @@ namespace MP1.EditorTools
             Save(scene, "VocabularyPreview");
         }
 
+        /// <summary>R9 planet loader: halo, progress ring, boot scan arc, dim planet, lit copy filling from the bottom, shade, percent.</summary>
+        static PlanetLoader PlanetLoaderUI(string name, Transform parent, Vector2 pos, float size, string planetSprite)
+        {
+            var root = Rect(name, parent, new Vector2(0, 1), pos, new Vector2(size * 1.5f, size * 1.5f), new Vector2(0.5f, 0.5f));
+            Image Part(string n, Transform p, string sprite, float s, Color c, Material m = null)
+            {
+                var img = Rect(n, p, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(s, s), new Vector2(0.5f, 0.5f)).gameObject.AddComponent<Image>();
+                img.sprite = S(sprite); img.color = c; img.raycastTarget = false; img.preserveAspect = true; if (m != null) img.material = m;
+                return img;
+            }
+            Part("Halo", root, "VFX/glow_circle_05.png", size * 1.9f, new Color(0.35f, 0.85f, 1f, 0.10f), glowMat);
+            Part("RingTrack", root, "UI/ring_solid.png", size * 1.26f, new Color(0.35f, 0.85f, 1f, 0.12f));
+            var ring = Part("Ring", root, "UI/ring_solid.png", size * 1.26f, Accent);
+            ring.type = Image.Type.Filled; ring.fillMethod = Image.FillMethod.Radial360; ring.fillOrigin = (int)Image.Origin360.Top; ring.fillClockwise = true; ring.fillAmount = 0f;
+            Part("TickRing", root, "UI/hud_tick_ring.png", size * 1.42f, new Color(0.55f, 0.9f, 1f, 0.25f));
+            var scan = Part("ScanArc", root, "UI/spinner_arc.png", size * 1.26f, new Color(0.55f, 0.92f, 1f, 0.9f));
+            var body = Rect("Body", root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size), new Vector2(0.5f, 0.5f));
+            var dim = Part("DimPlanet", body, planetSprite, size, new Color(0.32f, 0.42f, 0.55f, 0.75f));
+            var mask = Rect("FillMask", body, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(size, 0), new Vector2(0.5f, 0f));
+            mask.gameObject.AddComponent<RectMask2D>();
+            var lit = Part("LitPlanet", mask, planetSprite, size, Color.white);
+            lit.rectTransform.anchorMin = lit.rectTransform.anchorMax = new Vector2(0.5f, 0f); lit.rectTransform.anchoredPosition = new Vector2(0, size / 2f);
+            Part("Shade", body, "VFX/planet_shade.png", size, new Color(1, 1, 1, 0.8f));
+            var surface = Rect("Surface", body, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(size, 14), new Vector2(0.5f, 0.5f));
+            var glow = surface.gameObject.AddComponent<Image>(); glow.sprite = S("UI/pill_glow.png"); glow.type = Image.Type.Sliced; glow.material = glowMat;
+            glow.color = new Color(0.55f, 0.95f, 1f, 0.8f); glow.raycastTarget = false;
+            var pct = Label("Percent", root, "", 56, Text, display, TextAlignmentOptions.Center);
+            var pr = pct.rectTransform; pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(0.5f, 0.5f); pr.anchoredPosition = new Vector2(0, -size * 0.75f - 10); pr.sizeDelta = new Vector2(size * 1.6f, 70);
+            pct.fontSharedMaterial = TitleGlowMaterial();
+            var cap = Label("Caption", root, "", 20, Accent, display, TextAlignmentOptions.Center); cap.characterSpacing = 5;
+            var cr = cap.rectTransform; cr.anchorMin = cr.anchorMax = cr.pivot = new Vector2(0.5f, 0.5f); cr.anchoredPosition = new Vector2(0, -size * 0.75f - 62); cr.sizeDelta = new Vector2(size * 1.9f, 32);
+            var loader = root.gameObject.AddComponent<PlanetLoader>();
+            Set(loader, "dimPlanet", dim.rectTransform); Set(loader, "fillMask", mask); Set(loader, "litPlanet", lit.rectTransform); Set(loader, "surface", surface); Set(loader, "scanArc", scan.rectTransform);
+            Set(loader, "dimImage", dim); Set(loader, "litImage", lit); Set(loader, "ring", ring); Set(loader, "surfaceGlow", glow);
+            Set(loader, "percent", pct); Set(loader, "caption", cap); Set(loader, "size", size);
+            return loader;
+        }
+
+        /// <summary>Library and job screen share one planet list, so a pack keeps the same planet everywhere.</summary>
+        static Object[] PlanetSprites()
+        {
+            var planets = new List<Object>();
+            for (int i = 0; i <= 9; i++) planets.Add(S($"Planets/kenney_planet{i:00}.png"));
+            for (int i = 0; i < 18; i++) planets.Add(S($"Planets/gen_planet_{i:00}.png"));   // composed from Kenney Planets parts (CC0)
+            return planets.ToArray();
+        }
+
+        static TextMeshProUGUI Title(Transform canvas, string tag, string title)
+        {
+            HudTag("TitleTag", canvas, tag, 284, -14, 900);
+            var t = Label("Title", canvas, title, 40, Text, display);
+            t.characterSpacing = 6; t.fontSharedMaterial = TitleGlowMaterial();
+            Place(t.rectTransform, 280, -38, 1200, 56);
+            return t;
+        }
+
+        /// <summary>R9 "planet scanner": booting Docker and warming the AI is starting the system; the workbook is the signal.</summary>
         static void BuildImportExcel()
         {
             var scene = NewScene("ImportExcel", true, 0.4f);
             Set(Object.FindFirstObjectByType<SceneNav>(), "backScene", "VocabularyLibrary");
-            var canvas = Canvas(); Tag(canvas, "G-009 · Nhập từ vựng Excel"); BackButton(canvas);
-            var panel = PanelImage("ImportPanel", canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1680, 900));
-            var pick = MakeButton("ChooseWorkbook", panel.transform, "Chọn tệp Excel…", true); Place((RectTransform)pick.transform, 32, -32, 380, 64);
-            var path = Label("WorkbookPath", panel.transform, "Chưa chọn tệp", 22, Text); Place(path.rectTransform, 440, -38, 1200, 58);
-            var status = Label("ValidationStatus", panel.transform, "Đang kiểm tra Docker…", 24, Warn); Place(status.rectTransform, 32, -116, 1600, 70);
-            var diagnostics = Label("Diagnostics", panel.transform, "", 21, Text, regular); Place(diagnostics.rectTransform, 32, -200, 790, 570);
-            var rows = Label("PreviewRows", panel.transform, "", 21, Text, regular); Place(rows.rectTransform, 850, -200, 790, 570);
-            var ack = MakeButton("AcknowledgeWarnings", panel.transform, "Xác nhận cảnh báo: chưa", true); Place((RectTransform)ack.transform, 32, -794, 640, 58);
-            var start = MakeButton("StartProcessing", panel.transform, "Xử lý bằng Docker", false, 64, true); Place((RectTransform)start.transform, 1080, -794, 560, 64);
+            var canvas = Canvas(); BackButton(canvas);
+            Title(canvas, "TRẠM QUÉT // TÌM HÀNH TINH MỚI", "NHẬP TỪ EXCEL");
+            var sys = Console("SystemConsole", canvas, new Vector2(0, 1), new Vector2(40, -120), new Vector2(620, 920), new Vector2(0, 1));
+            HudTag("SystemTag", sys.transform, "HỆ THỐNG DÒ TÌM", 30, -22, 560);
+            var loader = PlanetLoaderUI("Scanner", sys.transform, new Vector2(310, -330), 280, "Planets/kenney_planet05.png");
+            var status = Label("ValidationStatus", sys.transform, "Đang khởi động hệ thống…", 22, Warn, medium, TextAlignmentOptions.Center);
+            Place(status.rectTransform, 30, -640, 560, 84); status.enableAutoSizing = true; status.fontSizeMin = 15; status.fontSizeMax = 22;
+            var pick = Pill(MakeButton("ChooseWorkbook", sys.transform, "Chọn tệp Excel để quét", true), false); Place((RectTransform)pick.transform, 30, -740, 560, 64);
+            var path = Label("WorkbookPath", sys.transform, "Chưa chọn tệp", 18, Muted, regular, TextAlignmentOptions.Center); Place(path.rectTransform, 30, -820, 560, 70);
+            path.enableAutoSizing = true; path.fontSizeMin = 12; path.fontSizeMax = 18;
+
+            var sig = Console("SignalConsole", canvas, new Vector2(0, 1), new Vector2(690, -120), new Vector2(1190, 920), new Vector2(0, 1));
+            HudTag("SignalTag", sig.transform, "TÍN HIỆU TỪ VỰNG // XEM TRƯỚC 12 DÒNG ĐẦU", 30, -22, 1100);
+            var rows = Label("PreviewRows", sig.transform, "Chưa có tín hiệu. Chọn tệp Excel để bắt đầu quét.", 21, Text, regular); Place(rows.rectTransform, 30, -66, 1130, 430); rows.lineSpacing = 8;
+            HudTag("NoiseTag", sig.transform, "NHIỄU TÍN HIỆU // LỖI VÀ CẢNH BÁO", 30, -520, 1100);
+            var diagnostics = Label("Diagnostics", sig.transform, "", 19, Warn, regular); Place(diagnostics.rectTransform, 30, -562, 1130, 230);
+            diagnostics.enableAutoSizing = true; diagnostics.fontSizeMin = 13; diagnostics.fontSizeMax = 19;
+            var ack = Ghost(Pill(MakeButton("AcknowledgeWarnings", sig.transform, "Xác nhận cảnh báo: chưa", true), false)); Place((RectTransform)ack.transform, 30, -826, 520, 64);
+            var start = Pill(MakeButton("StartProcessing", sig.transform, "Bắt đầu nạp hành tinh", false, 64, true), true); Place((RectTransform)start.transform, 610, -822, 550, 68);
             var ctrl = new GameObject("ImportExcelController").AddComponent<ImportExcelController>();
             Set(ctrl, "chooseButton", pick); Set(ctrl, "ackButton", ack); Set(ctrl, "startButton", start);
             Set(ctrl, "pathLabel", path); Set(ctrl, "statusLabel", status); Set(ctrl, "diagnosticsLabel", diagnostics); Set(ctrl, "rowsLabel", rows);
+            Set(ctrl, "loader", loader);
             Save(scene, "ImportExcel");
         }
 
+        /// <summary>R9: the Docker job is shown as a new planet being loaded; done means it lands in the Library marked NEW.</summary>
         static void BuildPipelineJob()
         {
             var scene = NewScene("PipelineJob", true, 0.4f);
             Set(Object.FindFirstObjectByType<SceneNav>(), "backScene", "VocabularyLibrary");
-            var canvas = Canvas(); Tag(canvas, "G-009 · Tác vụ Docker"); BackButton(canvas);
-            var panel = PanelImage("JobPanel", canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600, 900));
-            var state = Label("JobState", panel.transform, "", 32, Text); Place(state.rectTransform, 40, -35, 1500, 92);
-            var progress = Label("JobProgress", panel.transform, "", 26, Text, regular); Place(progress.rectTransform, 40, -145, 1500, 475);
-            var bar = PanelImage("ProgressTrack", panel.transform, new Vector2(0, 1), new Vector2(40, -645), new Vector2(1500, 18)); bar.rectTransform.pivot = new Vector2(0, 1);
+            var canvas = Canvas(); BackButton(canvas);
+            Title(canvas, "TRẠM QUÉT // NẠP HÀNH TINH", "ĐANG NẠP HÀNH TINH MỚI");
+            var loader = PlanetLoaderUI("PlanetLoader", canvas, new Vector2(450, -500), 400, "Planets/kenney_planet05.png");
+            var panel = Console("JobPanel", canvas, new Vector2(0, 1), new Vector2(900, -120), new Vector2(980, 790), new Vector2(0, 1));
+            var state = Label("JobState", panel.transform, "", 22, Accent, medium); Place(state.rectTransform, 30, -22, 920, 36);
+            var progress = Label("JobProgress", panel.transform, "", 24, Text, regular); Place(progress.rectTransform, 30, -76, 920, 520); progress.lineSpacing = 12;
+            var bar = Rect("ProgressTrack", panel.transform, new Vector2(0, 1), new Vector2(30, -628), new Vector2(920, 12), new Vector2(0, 1)).gameObject.AddComponent<Image>();
+            bar.sprite = S("UI/white.png"); bar.color = new Color(1, 1, 1, 0.08f); bar.raycastTarget = false;
             var fill = Rect("ProgressFill", bar.transform, new Vector2(0, 0.5f), Vector2.zero, Vector2.zero, new Vector2(0, 0.5f)).gameObject.AddComponent<Image>();
-            fill.color = Accent; fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal;
-            fill.rectTransform.anchorMax = new Vector2(1, 0.5f); fill.rectTransform.sizeDelta = Vector2.zero;
-            var viewport = Rect("LogViewport", panel.transform, new Vector2(0, 1), new Vector2(40, -145), new Vector2(1500, 520), new Vector2(0, 1));
+            fill.sprite = S("UI/white.png"); fill.color = Accent; fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.rectTransform.anchorMin = new Vector2(0, 0); fill.rectTransform.anchorMax = new Vector2(1, 1); fill.rectTransform.sizeDelta = Vector2.zero;
+            var viewport = Rect("LogViewport", panel.transform, new Vector2(0, 1), new Vector2(30, -76), new Vector2(920, 570), new Vector2(0, 1));
             viewport.gameObject.AddComponent<RectMask2D>();
-            var content = Rect("LogContent", viewport, new Vector2(0, 1), Vector2.zero, new Vector2(1500, 0), new Vector2(0, 1));
-            var log = Label("JobLog", content, "", 21, Muted, regular); log.textWrappingMode = TextWrappingModes.Normal;
+            var content = Rect("LogContent", viewport, new Vector2(0, 1), Vector2.zero, new Vector2(920, 0), new Vector2(0, 1));
+            var log = Label("JobLog", content, "", 19, Muted, regular); log.textWrappingMode = TextWrappingModes.Normal;
             log.rectTransform.anchorMin = new Vector2(0, 1); log.rectTransform.anchorMax = new Vector2(1, 1);
             log.rectTransform.pivot = new Vector2(0, 1); log.rectTransform.anchoredPosition = Vector2.zero; log.rectTransform.sizeDelta = new Vector2(0, 0);
             var scroll = viewport.gameObject.AddComponent<ScrollRect>(); scroll.viewport = viewport; scroll.content = content;
             scroll.horizontal = false; scroll.vertical = true; scroll.movementType = ScrollRect.MovementType.Clamped;
-            var toggle = MakeButton("ToggleLog", panel.transform, "Xem log chi tiết", true); Place((RectTransform)toggle.transform, 40, -695, 350, 64);
+            var toggle = Ghost(Pill(MakeButton("ToggleLog", panel.transform, "Xem log chi tiết", true), false)); Place((RectTransform)toggle.transform, 30, -690, 320, 60);
             viewport.gameObject.SetActive(false);
-            var stop = MakeButton("StopJob", panel.transform, "Dừng tác vụ", false); Place((RectTransform)stop.transform, 40, -790, 260, 64);
-            var resume = MakeButton("ResumeJob", panel.transform, "Tiếp tục / thử lại", false); Place((RectTransform)resume.transform, 310, -790, 300, 64);
-            var playEn = MakeButton("PlayNowEN", panel.transform, "Học EN–VI", false, 64, true); Place((RectTransform)playEn.transform, 620, -790, 160, 64);
-            var playJa = MakeButton("PlayNowJA", panel.transform, "Học JA–VI", false); Place((RectTransform)playJa.transform, 790, -790, 160, 64);
-            var back = MakeButton("ReturnLibrary", panel.transform, "Về Thư viện", true); Place((RectTransform)back.transform, 960, -790, 260, 64);
-            var freeRam = MakeButton("FreeRam", panel.transform, "Tắt AI (giải phóng RAM)", false); Place((RectTransform)freeRam.transform, 1230, -790, 330, 64);
+            var stop = Pill(MakeButton("StopJob", canvas, "Dừng tác vụ", false), false); Place((RectTransform)stop.transform, 60, -960, 240, 64);
+            var resume = Pill(MakeButton("ResumeJob", canvas, "Tiếp tục / thử lại", false), false); Place((RectTransform)resume.transform, 316, -960, 290, 64);
+            var playEn = Pill(MakeButton("PlayNowEN", canvas, "Học EN–VI", false, 64, true), true); Place((RectTransform)playEn.transform, 622, -960, 250, 64);
+            var playJa = Pill(MakeButton("PlayNowJA", canvas, "Học JA–VI", false), false); Place((RectTransform)playJa.transform, 888, -960, 250, 64);
+            var back = Pill(MakeButton("ReturnLibrary", canvas, "Về Thư viện", true), false); Place((RectTransform)back.transform, 1154, -960, 280, 64);
+            var freeRam = Pill(MakeButton("FreeRam", canvas, "Tắt AI (giải phóng RAM)", false), false); Place((RectTransform)freeRam.transform, 1450, -960, 410, 64);
             var ctrl = new GameObject("PipelineJobController").AddComponent<PipelineJobController>();
             Set(ctrl, "stateLabel", state); Set(ctrl, "progressLabel", progress); Set(ctrl, "logLabel", log);
             Set(ctrl, "progressBar", fill); Set(ctrl, "logScroll", scroll); Set(ctrl, "logToggle", toggle);
             Set(ctrl, "stopButton", stop); Set(ctrl, "resumeButton", resume); Set(ctrl, "playEnButton", playEn); Set(ctrl, "playJaButton", playJa); Set(ctrl, "backButton", back); Set(ctrl, "freeRamButton", freeRam);
+            Set(ctrl, "loader", loader); Set(ctrl, "planetSprites", PlanetSprites());
             Save(scene, "PipelineJob");
         }
 
@@ -1012,8 +1147,8 @@ namespace MP1.EditorTools
             var dim = Rect(name, canvas, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
             dim.rectTransform.anchorMin = Vector2.zero; dim.rectTransform.anchorMax = Vector2.one; dim.rectTransform.sizeDelta = Vector2.zero;
             dim.sprite = S("UI/panel_rectangle.png"); dim.type = Image.Type.Sliced; dim.color = new Color(0.01f, 0.04f, 0.07f, 0.72f);
-            var box = PanelImage("Panel", dim.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size);
-            box.color = new Color32(13, 36, 54, 250);
+            var box = Console("Panel", dim.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size, new Vector2(0.5f, 0.5f));
+            box.color = new Color32(10, 26, 46, 245);
             panel = box.rectTransform;
             return dim.gameObject;
         }
@@ -1025,24 +1160,25 @@ namespace MP1.EditorTools
             Set(Object.FindFirstObjectByType<SceneNav>(), "backScene", "VocabularyLibrary");
             var canvas = Canvas();
             BackButton(canvas);
-            var title = Label("Title", canvas, "CẤU HÌNH VÁN CHƠI · METEOR DEFENSE", 30, Warn, medium, TextAlignmentOptions.Center);
-            var trt = title.rectTransform; trt.anchorMin = trt.anchorMax = trt.pivot = new Vector2(0.5f, 1f); trt.anchoredPosition = new Vector2(0, -24); trt.sizeDelta = new Vector2(1200, 44);
+            HudTag("TitleTag", canvas, "METEOR DEFENSE // CHUẨN BỊ XUẤT KÍCH", 284, -14, 800);
+            var title = Label("Title", canvas, "CẤU HÌNH VÁN CHƠI", 40, Text, display);
+            title.characterSpacing = 6; title.fontSharedMaterial = TitleGlowMaterial();
+            Place(title.rectTransform, 280, -38, 900, 56);
 
-            var left = PanelImage("Options", canvas, new Vector2(0, 1), new Vector2(40, -96), new Vector2(1080, 950));
-            left.rectTransform.pivot = new Vector2(0, 1);
+            var left = Console("Options", canvas, new Vector2(0, 1), new Vector2(40, -112), new Vector2(1080, 930), new Vector2(0, 1));
             var pack = Label("Pack", left.transform, "", 24, Text, medium); Place(pack.rectTransform, 30, -22, 1020, 34);
             var count = Label("Count", left.transform, "", 19, Muted, regular); Place(count.rectTransform, 30, -60, 1020, 56);
             float y = -128;
             Transform groupParent = left.transform;
             Button[] Group(string heading, string[] names)
             {
-                var h = Label(heading, groupParent, heading, 20, Accent, medium); Place(h.rectTransform, 30, y, 1020, 28);
+                var h = HudTag(heading, groupParent, heading.ToUpperInvariant(), 30, y, 1020);
                 var row = Rect(heading + "Row", groupParent, new Vector2(0, 1), new Vector2(30, y - 32), new Vector2(1020, 58), new Vector2(0, 1));
                 var hl = row.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.spacing = 12; hl.childControlWidth = hl.childControlHeight = true; hl.childForceExpandWidth = hl.childForceExpandHeight = true;
                 var list = new List<Button>();
                 foreach (var n in names)
                 {
-                    var b = MakeButton(heading + "_" + n, row, n, true, 58);
+                    var b = Pill(MakeButton(heading + "_" + n, row, n, true, 58), false);
                     var t = b.GetComponentInChildren<TMP_Text>();
                     t.enableAutoSizing = true; t.fontSizeMin = 16; t.fontSizeMax = 22; t.textWrappingMode = TextWrappingModes.NoWrap; // long labels shrink, never wrap
                     list.Add(b);
@@ -1051,33 +1187,33 @@ namespace MP1.EditorTools
                 return list.ToArray();
             }
             var diff = Group("Độ khó", new[] { "Dễ · Thời gian rộng", "Vừa · Nhịp cân bằng", "Khó · Nhanh hơn" });
-            var customButton = MakeButton("CustomToggle", left.transform, "Tuỳ chỉnh ▾", true, 58);
+            var customButton = Ghost(MakeButton("CustomToggle", left.transform, "+  Tuỳ chỉnh", true, 58));
             Place((RectTransform)customButton.transform, 30, y, 1020, 58);
             var custom = Rect("CustomOptions", left.transform, new Vector2(0, 1), new Vector2(0, y - 66), new Vector2(1080, 500), new Vector2(0, 1));
-            var expert = MakeButton("ExpertDifficulty", custom, "Chuyên gia", true, 58);
+            var expert = Pill(MakeButton("ExpertDifficulty", custom, "Chuyên gia", true, 58), false);
             Place((RectTransform)expert.transform, 30, -4, 250, 58);
             groupParent = custom; y = -68;
             var hint = Group("Gợi ý", new[] { "Chỉ nghĩa", "Nghĩa + chữ đầu" }); // no image hints in gameplay (D-043)
             var ans = Group("Kiểu trả lời", new[] { "Gõ cả từ", "Điền chỗ trống" });
             var tgt = Group("Nhắm mục tiêu", new[] { "Tự động + Tab", "Tự động", "Thủ công (Tab)" });
+            var cross = Group("Gợi ý chuyên gia", new[] { "Nghĩa tiếng Việt", "Hiện Nhật · gõ Anh", "Hiện Anh · gõ Nhật" });   // R10, shown only at Expert
             custom.gameObject.SetActive(false);
             diff = new[] { diff[0], diff[1], diff[2], expert };
             var explain = Label("Explain", left.transform, "", 20, Text, regular); explain.lineSpacing = 8;
             var status = Label("Status", left.transform, "", 22, Text, medium); Place(status.rectTransform, 30, -872, 1020, 64);
 
-            var right = PanelImage("Preview", canvas, new Vector2(1, 1), new Vector2(-40, -96), new Vector2(720, 950));
-            right.rectTransform.pivot = new Vector2(1, 1);
-            var ph = Label("PreviewHeading", right.transform, "XEM TRƯỚC CÂU HỎI (dữ liệu thật của pack)", 20, Accent, medium); Place(ph.rectTransform, 30, -22, 660, 30);
-            var clueBg = PanelImage("ClueBg", right.transform, new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(620, 64)); clueBg.rectTransform.pivot = new Vector2(0.5f, 1); clueBg.color = new Color(0.03f, 0.11f, 0.18f, 0.95f);
+            var right = Console("Preview", canvas, new Vector2(1, 1), new Vector2(-40, -112), new Vector2(720, 930), new Vector2(1, 1));
+            HudTag("PreviewHeading", right.transform, "XEM TRƯỚC CÂU HỎI", 30, -24, 660);
+            var clueBg = PanelImage("ClueBg", right.transform, new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(620, 64)); clueBg.rectTransform.pivot = new Vector2(0.5f, 1); clueBg.sprite = S("UI/chip_fill.png"); clueBg.color = new Color(0.03f, 0.09f, 0.17f, 0.95f);
             var clue = Label("Clue", clueBg.transform, "", 30, new Color32(243, 238, 224, 255), medium, TextAlignmentOptions.Center); Stretch(clue.rectTransform, 10, 6, 10, 6);
             var meteor = Rect("Meteor", right.transform, new Vector2(0.5f, 1), new Vector2(0, -188), new Vector2(120, 110), new Vector2(0.5f, 1)).gameObject.AddComponent<Image>();
             meteor.sprite = S("Meteors/meteorGrey_big1.png"); meteor.preserveAspect = true; meteor.raycastTarget = false;
-            var ansBg = PanelImage("AnswerBg", right.transform, new Vector2(0.5f, 1), new Vector2(0, -314), new Vector2(620, 70)); ansBg.rectTransform.pivot = new Vector2(0.5f, 1); ansBg.color = new Color(0.05f, 0.24f, 0.33f, 0.97f);
+            var ansBg = PanelImage("AnswerBg", right.transform, new Vector2(0.5f, 1), new Vector2(0, -314), new Vector2(620, 70)); ansBg.rectTransform.pivot = new Vector2(0.5f, 1); ansBg.sprite = S("UI/chip_fill.png"); ansBg.color = new Color(0.04f, 0.2f, 0.3f, 0.97f);
             var answer = Label("Answer", ansBg.transform, "", 34, new Color32(223, 249, 255, 255), medium, TextAlignmentOptions.Center); Stretch(answer.rectTransform, 10, 6, 10, 6);
             var caption = Label("Caption", right.transform, "", 19, Muted, regular, TextAlignmentOptions.Top); Place(caption.rectTransform, 30, -400, 660, 80);
-            var nextSample = MakeButton("NextSample", right.transform, "Ví dụ khác", true, 56); Place((RectTransform)nextSample.transform, 30, -490, 240, 56);
+            var nextSample = Pill(MakeButton("NextSample", right.transform, "Ví dụ khác", true, 56), false); Place((RectTransform)nextSample.transform, 30, -490, 240, 56);
             explain.transform.SetParent(right.transform, false); Place(explain.rectTransform, 30, -570, 660, 220);
-            var start = MakeButton("StartGame", right.transform, "▶  Bắt đầu", true, 84, true); Place((RectTransform)start.transform, 30, -836, 660, 84);
+            var start = Pill(MakeButton("StartGame", right.transform, "▶  Bắt đầu", true, 84, true), true); Place((RectTransform)start.transform, 30, -820, 660, 84);
             start.GetComponentInChildren<TMP_Text>().fontSize = 34;
 
             var ctrl = new GameObject("GameSetup").AddComponent<Game.GameSetupController>();
@@ -1085,6 +1221,7 @@ namespace MP1.EditorTools
             Set(ctrl, "previewClue", clue); Set(ctrl, "previewAnswer", answer); Set(ctrl, "previewCaption", caption);
             Set(ctrl, "difficultyButtons", diff); Set(ctrl, "hintButtons", hint); Set(ctrl, "answerButtons", ans); Set(ctrl, "targetButtons", tgt);
             Set(ctrl, "customButton", customButton); Set(ctrl, "customPanel", custom.gameObject);
+            Set(ctrl, "crossButtons", cross); Set(ctrl, "crossRow", custom.Find("Gợi ý chuyên giaRow").gameObject); Set(ctrl, "crossTag", custom.Find("Gợi ý chuyên gia").gameObject);
             Set(ctrl, "startButton", start); Set(ctrl, "nextSampleButton", nextSample);
             Save(scene, "GameSetup");
         }
@@ -1096,29 +1233,35 @@ namespace MP1.EditorTools
             Set(Object.FindFirstObjectByType<SceneNav>(), "backScene", "GameSetup");
             var canvas = Canvas();
 
-            var back = MakeButton("BackButton", canvas, "←  Quay lại", true, 56);
-            Place((RectTransform)back.transform, 28, -16, 220, 56);
-            var header = Label("Header", canvas, "METEOR DEFENSE", 20, Warn, medium, TextAlignmentOptions.Center);
+            var hud = Console("TopHud", canvas, new Vector2(0.5f, 1f), new Vector2(0, -8), new Vector2(1380, 104), new Vector2(0.5f, 1f));
+            hud.color = new Color32(8, 22, 42, 170);
+            var back = Pill(MakeButton("BackButton", canvas, "←  Quay lại", true, 56), false);
+            back.GetComponentInChildren<TextMeshProUGUI>().fontSize = 24;
+            Place((RectTransform)back.transform, 28, -16, 200, 56);
+            var header = Label("Header", canvas, "METEOR DEFENSE", 20, Accent, medium, TextAlignmentOptions.Center);
             var hr = header.rectTransform; hr.anchorMin = hr.anchorMax = hr.pivot = new Vector2(0.5f, 1f); hr.anchoredPosition = new Vector2(0, -12); hr.sizeDelta = new Vector2(900, 62);
-            var hpLabel = Label("HPLabel", canvas, "HP / PHÒNG TUYẾN", 18, Muted, medium); Place(hpLabel.rectTransform, 290, -20, 260, 26);
-            var hpRow = Rect("HPRow", canvas, new Vector2(0, 1), new Vector2(290, -50), new Vector2(260, 32), new Vector2(0, 1));
+            var hpLabel = HudTag("HPLabel", canvas, "KHIÊN PHÒNG TUYẾN", 300, -22, 300);
+            var hpRow = Rect("HPRow", canvas, new Vector2(0, 1), new Vector2(300, -54), new Vector2(300, 34), new Vector2(0, 1));
             var hl = hpRow.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.spacing = 8; hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
-            var score = Label("Score", canvas, "", 20, Text, medium, TextAlignmentOptions.TopRight); PlaceRight(score.rectTransform, -470, -14, 200, 80);
-            var progress = Label("Progress", canvas, "", 20, Text, medium, TextAlignmentOptions.TopRight); PlaceRight(progress.rectTransform, -258, -14, 200, 80);
-            var pause = MakeButton("PauseButton", canvas, "Tạm dừng", true, 56); PlaceRight((RectTransform)pause.transform, -28, -16, 210, 56);
+            var score = Label("Score", canvas, "", 20, Text, medium, TextAlignmentOptions.TopRight); PlaceRight(score.rectTransform, -490, -14, 200, 80);
+            var progress = Label("Progress", canvas, "", 20, Text, medium, TextAlignmentOptions.TopRight); PlaceRight(progress.rectTransform, -294, -14, 180, 80);   // inside the 1380 px HUD frame (right edge at -270)
+            var pause = Pill(MakeButton("PauseButton", canvas, "Tạm dừng", true, 56), false); PlaceRight((RectTransform)pause.transform, -28, -16, 200, 56);
+            pause.GetComponentInChildren<TextMeshProUGUI>().fontSize = 24;
             // G-008 HUD row under the header, inside the 112 px HUD band: wave progress and current combo.
             var wave = Label("Wave", canvas, "", 20, Accent, medium, TextAlignmentOptions.Right);
             var wr = wave.rectTransform; wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 1f); wr.pivot = new Vector2(1f, 1f); wr.anchoredPosition = new Vector2(-16, -76); wr.sizeDelta = new Vector2(260, 30);
+            wave.enableAutoSizing = true; wave.fontSizeMin = 12; wave.fontSizeMax = 20; wave.textWrappingMode = TextWrappingModes.NoWrap;   // S8: "ĐỢT CUỐI · event · BOSS" stays on one line
             var combo = Label("Combo", canvas, "", 20, Warn, medium, TextAlignmentOptions.Left);
             var cr = combo.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 1f); cr.pivot = new Vector2(0f, 1f); cr.anchoredPosition = new Vector2(16, -76); cr.sizeDelta = new Vector2(260, 30);
+            combo.enableAutoSizing = true; combo.fontSizeMin = 12; combo.fontSizeMax = 20; combo.textWrappingMode = TextWrappingModes.NoWrap;   // combo, best and power-ups on one line
             var banner = Label("WaveBanner", canvas, "", 64, Text, medium, TextAlignmentOptions.Center);
             var br = banner.rectTransform; br.anchorMin = br.anchorMax = br.pivot = new Vector2(0.5f, 0.5f); br.anchoredPosition = new Vector2(0, 90); br.sizeDelta = new Vector2(1000, 160);
             banner.raycastTarget = false;
 
-            var console = PanelImage("AnswerConsole", canvas, new Vector2(0, 0), new Vector2(40, 30), new Vector2(760, 150));
-            console.rectTransform.pivot = Vector2.zero;
-            var mode = Label("Mode", console.transform, "", 20, Accent, medium); Place(mode.rectTransform, 26, -16, 700, 30); mode.enableAutoSizing = true; mode.fontSizeMin = 13; mode.fontSizeMax = 20; mode.textWrappingMode = TextWrappingModes.NoWrap; // one line; long JA/Fill text shrinks
-            var field = InputField(console.transform, new Vector2(0, 0), new Vector2(24, 24), new Vector2(712, 64), "Gõ đáp án…");
+            var console = Console("AnswerConsole", canvas, new Vector2(0, 0), new Vector2(40, 30), new Vector2(760, 118), Vector2.zero);
+            var mode = Label("Mode", console.transform, "", 20, Accent, medium); Place(mode.rectTransform, 26, -12, 700, 28); mode.enableAutoSizing = true; mode.fontSizeMin = 13; mode.fontSizeMax = 20; mode.textWrappingMode = TextWrappingModes.NoWrap; // one line; long JA/Fill text shrinks
+            var field = InputField(console.transform, new Vector2(0, 0), new Vector2(24, 14), new Vector2(712, 64), "Gõ đáp án…");   // S8: 118 px console, target line above, field below
+            var fieldBg = field.GetComponent<Image>(); fieldBg.sprite = S("UI/chip_fill.png"); fieldBg.color = new Color32(4, 14, 28, 235);
             ((RectTransform)field.transform).pivot = Vector2.zero;
             var help = Label("Help", canvas, "Tab đổi mục tiêu · Enter trả lời · Esc tạm dừng · F2 giảm chuyển động", 20, Muted, regular, TextAlignmentOptions.BottomRight);
             var hrt = help.rectTransform; hrt.anchorMin = hrt.anchorMax = hrt.pivot = new Vector2(1, 0); hrt.anchoredPosition = new Vector2(-40, 34); hrt.sizeDelta = new Vector2(760, 60);
@@ -1127,40 +1270,55 @@ namespace MP1.EditorTools
 
             var pausePanel = Overlay("PausePanel", canvas, new Vector2(560, 430), out var pp);
             Column(pp, 16);
-            var pTitle = Label("PauseTitle", pp, "TẠM DỪNG", 44, Text, medium, TextAlignmentOptions.Center); pTitle.gameObject.AddComponent<LayoutElement>().minHeight = 70;
-            var resume = MakeButton("Resume", pp, "Tiếp tục", true);
-            var restart = MakeButton("Restart", pp, "Chơi lại từ đầu", true);
-            var menu = MakeButton("MenuFromPause", pp, "Về Thư viện", true);
+            var pTitle = Label("PauseTitle", pp, "TẠM DỪNG", 44, Text, display, TextAlignmentOptions.Center); pTitle.characterSpacing = 8; pTitle.gameObject.AddComponent<LayoutElement>().minHeight = 70;
+            var resume = Pill(MakeButton("Resume", pp, "Tiếp tục", true, 64, true), true);
+            var restart = Pill(MakeButton("Restart", pp, "Chơi lại từ đầu", true), false);
+            var menu = Pill(MakeButton("MenuFromPause", pp, "Về Thư viện", true), false);
 
-            var endPanel = Overlay("EndPanel", canvas, new Vector2(1160, 860), out var ep);
-            Column(ep, 18);
-            var endTitle = Label("EndTitle", ep, "", 52, Text, medium, TextAlignmentOptions.Center); endTitle.gameObject.AddComponent<LayoutElement>().minHeight = 80;
-            var accuracy = new GameObject("AccuracyRing", typeof(RectTransform), typeof(Image), typeof(LayoutElement)).GetComponent<Image>();
-            accuracy.transform.SetParent(ep, false); accuracy.sprite = S("UI/crosshair_color_a_double.png"); accuracy.preserveAspect = true;
-            accuracy.type = Image.Type.Filled; accuracy.fillMethod = Image.FillMethod.Radial360; accuracy.color = Accent;
-            accuracy.GetComponent<LayoutElement>().minHeight = 110;
-            var endStats = Label("EndStats", ep, "", 24, Text, regular, TextAlignmentOptions.Center); endStats.lineSpacing = 10; endStats.gameObject.AddComponent<LayoutElement>().minHeight = 330;
-            endStats.enableAutoSizing = true; endStats.fontSizeMin = 16; endStats.fontSizeMax = 24; // long review lists shrink instead of overflowing
-            var replay = MakeButton("Replay", ep, "Chơi lại", true);
-            var review = MakeButton("EndReview", ep, "Ôn từ cần ôn", true, 64, true);
-            review.transform.SetSiblingIndex(endStats.transform.GetSiblingIndex() + 1);
-            var toLibrary = MakeButton("EndLibrary", ep, "Thư viện từ vựng", true);
-            var toMenu = MakeButton("EndMenu", ep, "Về Thư viện", true);
+            // R8b: absolute layout; ResultsView draws rings, tiles, outcome bar and per-word chart at runtime.
+            var endPanel = Overlay("EndPanel", canvas, new Vector2(1500, 900), out var ep);
+            var endTitle = Label("EndTitle", ep, "", 50, Text, display, TextAlignmentOptions.Center); endTitle.characterSpacing = 6;
+            endTitle.fontSharedMaterial = TitleGlowMaterial(); Place(endTitle.rectTransform, 200, -24, 1100, 64);
+            var endStats = Label("EndStats", ep, "", 20, Text, regular, TextAlignmentOptions.Center); Place(endStats.rectTransform, 40, -110, 1420, 600);
+            var results = ep.gameObject.AddComponent<Game.ResultsView>();
+            Set(results, "root", ep); Set(results, "ringSprite", S("UI/ring_solid.png")); Set(results, "plateSprite", S("UI/chip_fill.png"));
+            Set(results, "barSprite", S("UI/white.png")); Set(results, "badgeSprite", S("UI/hud_tick_ring.png"));
+            Set(results, "display", display); Set(results, "body", medium);
+            var review = Pill(MakeButton("EndReview", ep, "Ôn từ cần ôn", true, 64, true), true); Place((RectTransform)review.transform, 166, -812, 460, 64);
+            var replay = Pill(MakeButton("Replay", ep, "Chơi lại", true), false); Place((RectTransform)replay.transform, 650, -812, 300, 64);
+            var toLibrary = Pill(MakeButton("EndLibrary", ep, "Thư viện từ vựng", true), false); Place((RectTransform)toLibrary.transform, 974, -812, 360, 64);
+            var toMenu = Pill(MakeButton("EndMenu", ep, "Về Thư viện", true), false);
             toMenu.gameObject.SetActive(false);
 
             var errorPanel = Overlay("ErrorPanel", canvas, new Vector2(960, 380), out var xp);
             Column(xp, 18);
             var errTitle = Label("ErrorTitle", xp, "Chưa thể bắt đầu Meteor Defense", 36, Warn, medium, TextAlignmentOptions.Center); errTitle.gameObject.AddComponent<LayoutElement>().minHeight = 60;
             var errText = Label("ErrorText", xp, "", 26, Text, regular, TextAlignmentOptions.Center); errText.gameObject.AddComponent<LayoutElement>().minHeight = 120;
-            var errLib = MakeButton("ErrorLibrary", xp, "Về Thư viện từ vựng", true);
+            var errLib = Pill(MakeButton("ErrorLibrary", xp, "Về Thư viện từ vựng", true, 64, true), true);
 
             var ctrl = new GameObject("MeteorDefense").AddComponent<Game.MeteorDefenseController>();
-            Set(ctrl, "meteorSprites", new Object[] { S("Meteors/meteorGrey_big1.png"), S("Meteors/meteorBrown_big1.png"), S("Meteors/meteorGrey_big2.png") });
-            Set(ctrl, "shipSprite", S("Ship/playerShip2_blue.png")); Set(ctrl, "flameSprite", S("VFX/fire00.png"));
-            Set(ctrl, "shieldSprite", S("VFX/shield1.png")); Set(ctrl, "laserSprite", S("VFX/laserBlue01.png"));
-            Set(ctrl, "reticleSprite", S("UI/crosshair_color_a_double.png")); Set(ctrl, "labelSprite", S("UI/panel_rectangle.png"));
-            Set(ctrl, "hpSprite", S("UI/playerLife2_blue.png"));
+            // R8b: original cel-shaded meteors from Tools/gen_meteors.py; glow colour per kind (plain rock and dust have none).
+            var kinds = new[] { ("rock", Color.clear), ("dust", Color.clear), ("ice", new Color(0.35f, 0.85f, 1f, 0.4f)),
+                ("molten", new Color(1f, 0.45f, 0.12f, 0.5f)), ("gold", new Color(1f, 0.8f, 0.3f, 0.3f)), ("amethyst", new Color(0.75f, 0.4f, 1f, 0.4f)) };
+            var meteorList = kinds.SelectMany(k => Enumerable.Range(1, 3).Select(n => (k.Item1, n, k.Item2))).ToArray();
+            Set(ctrl, "meteorSprites", meteorList.Select(m => (Object)S($"Meteors/gen_meteor_{m.Item1}_{m.Item2}.png")).ToArray());
+            Set(ctrl, "meteorAuras", meteorList.Select(m => m.Item3).ToArray());
+            Set(ctrl, "wardenSprite", S("Enemies/ufoBlue.png"));
+            Set(ctrl, "mothershipSprite", S("Enemies/enemyBlack5.png"));
+            Set(ctrl, "escortSprites", new Object[] { S("Enemies/enemyRed1.png"), S("Enemies/enemyRed2.png"), S("Enemies/enemyRed3.png") });
+            Set(ctrl, "shipSprite", S("Ship/playerShip2_red.png")); Set(ctrl, "flameSprite", S("VFX/fire00.png"));   // same red ship as the menu
+            Set(ctrl, "shieldSprite", S("VFX/shield1.png")); Set(ctrl, "laserSprite", S("VFX/laserRed01.png"));
+            Set(ctrl, "reticleSprite", S("UI/hud_tick_ring.png")); Set(ctrl, "labelSprite", S("UI/chip_fill.png"));
+            Set(ctrl, "hpSprite", S("UI/playerLife2_red.png"));
+            Set(ctrl, "jamOrbSprite", S("VFX/jam_orb.png")); Set(ctrl, "jamSparkSprite", S("VFX/jam_spark.png")); Set(ctrl, "jamBoltSprite", S("VFX/jam_bolt.png"));
+            Set(ctrl, "vignetteSprite", S("VFX/vignette_edge.png"));
+            Set(ctrl, "glowSprite", S("VFX/glow_circle_05.png")); Set(ctrl, "edgeSprite", S("UI/chip_stroke.png")); Set(ctrl, "cornersSprite", S("UI/hud_corners.png")); Set(ctrl, "barSprite", S("UI/white.png"));
+            Set(ctrl, "glowMaterial", glowMat);
             Set(ctrl, "particleMaterial", particleMat); Set(ctrl, "lineMaterial", BuildLineMaterial()); Set(ctrl, "font", medium);
+            Set(ctrl, "jamClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_jam.ogg"));
+            Set(ctrl, "powerClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_power.ogg"));
+            Set(ctrl, "jamFireClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_jam_fire.ogg"));
+            Set(ctrl, "alarmClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_alarm.ogg"));
             Set(ctrl, "laserClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_laser1.ogg"));
             Set(ctrl, "hitClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_zap.ogg"));
             Set(ctrl, "destroyClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_twoTone.ogg"));
@@ -1169,7 +1327,7 @@ namespace MP1.EditorTools
             Set(ctrl, "background", Object.FindFirstObjectByType<GalaxyBackground>());
             Set(ctrl, "input", field); Set(ctrl, "scoreText", score); Set(ctrl, "progressText", progress); Set(ctrl, "headerText", header);
             Set(ctrl, "waveText", wave); Set(ctrl, "comboText", combo); Set(ctrl, "waveBanner", banner); Set(ctrl, "endReview", review);
-            Set(ctrl, "accuracyRing", accuracy);
+            Set(ctrl, "resultsView", results);
             Set(ctrl, "helpText", help);
             Set(ctrl, "modeText", mode); Set(ctrl, "toastText", toast); Set(ctrl, "endTitle", endTitle); Set(ctrl, "endStats", endStats);
             Set(ctrl, "errorText", errText); Set(ctrl, "menuLabel", menu.GetComponentInChildren<TextMeshProUGUI>()); Set(ctrl, "hpRow", hpRow);

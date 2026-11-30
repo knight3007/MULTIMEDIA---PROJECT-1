@@ -287,10 +287,10 @@ namespace MP1.Tests
         public void LongTermsFallSlowerUpToTheCap()
         {
             var c = new GameConfig();
-            Assert.AreEqual(15.6f, c.FallSeconds("pineapple"), 1e-4, "9 units: +0.6");
-            Assert.AreEqual(15f, c.FallSeconds("castle"), 1e-4);
-            Assert.AreEqual(15f + 0.6f * 5, c.FallSeconds("traffic light"), 1e-4, "13 units");
-            Assert.AreEqual(23f, c.FallSeconds(new string('a', 100)), 1e-4, "cap +8 s");
+            Assert.AreEqual(13.6f, c.FallSeconds("pineapple"), 1e-4, "9 units: +0.6");
+            Assert.AreEqual(13f, c.FallSeconds("castle"), 1e-4);
+            Assert.AreEqual(13f + 0.6f * 5, c.FallSeconds("traffic light"), 1e-4, "13 units");
+            Assert.AreEqual(21f, c.FallSeconds(new string('a', 100)), 1e-4, "cap +8 s");
         }
 
         [Test]

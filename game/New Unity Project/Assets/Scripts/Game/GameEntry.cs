@@ -43,7 +43,7 @@ namespace MP1.Game
                 _ => "không tự nhắm; nhấn Tab để chọn và đổi mục tiêu.",
             });
 
-        public static string Summary(GameConfig c) => $"{Name(c.Difficulty)} · {Name(c.Hint)} · {Name(c.Answer)} · {Name(c.Targeting)}";
+        public static string Summary(GameConfig c) => $"{Name(c.Difficulty)} · {Name(c.Hint)} · {Name(c.Answer)} · {Name(c.Targeting)}" + (c.CrossClue ? " · gợi ý chéo ngôn ngữ" : "");
 
         public static string TargetHelp(TargetingMode t) => t switch
         {

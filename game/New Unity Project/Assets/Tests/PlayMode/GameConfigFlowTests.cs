@@ -121,7 +121,7 @@ namespace MP1.Tests
             yield return null; yield return null;
             Assert.AreEqual(GameEntry.SceneName, SceneManager.GetActiveScene().name);
             var c = Game.Config;
-            Assert.AreEqual((Difficulty.Hard, 3, 4, AnswerMode.FillInTheBlank, TargetingMode.Manual), (c.Difficulty, c.StartingHp, c.MaxConcurrent, c.Answer, c.Targeting));
+            Assert.AreEqual((Difficulty.Hard, 3, 3, AnswerMode.FillInTheBlank, TargetingMode.Manual), (c.Difficulty, c.StartingHp, c.MaxConcurrent, c.Answer, c.Targeting));
             Assert.AreEqual(3, Game.Session.Hp);
             Game.Restart();
             yield return null; yield return null;
@@ -226,7 +226,7 @@ namespace MP1.Tests
         public IEnumerator ExpertUsesItsLimitsAndEveryMeteorSpawnsBelowTheHud([Values] HintMode hint)
         {
             yield return StartGame(LearningMode.JapaneseToVietnamese, Fast(Difficulty.Expert, hint, AnswerMode.FillInTheBlank));
-            Assert.AreEqual(2, Game.Session.Hp);
+            Assert.AreEqual(3, Game.Session.Hp);   // D-087: Expert is the old Hard
             float safeTop = SpawnLayout.SafeTop(Camera.main.orthographicSize);
             var seen = new System.Collections.Generic.HashSet<int>();
             float until = Time.realtimeSinceStartup + 8f;
