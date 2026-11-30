@@ -1,5 +1,75 @@
 # Latest handoff — G-007 Gameplay Configuration, Difficulty & Answer Modes
 
+## Difficulty ladder checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **Difficulty ladder (D-087).** Normal is a little harder, Hard keeps three meteors on screen, Expert uses the old Hard numbers. Claude implemented and verified (tests, bots per difficulty). Build `Builds/G011_S9_Win64`. Not committed.
+
+## R-004 S8 jam polish checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S8 jam polish (D-085) and S8b Eclipse/power-up visuals (D-086).** Shots are targetable orbs with effects; fragments jam when they land; the last wave is a tense ĐỢT CUỐI; the answer console shows the current target; Eclipse shows choice cards in slow motion; power-ups have visible effects (D-086). Codex implemented from Claude's spec; Claude reviewed, fixed and verified (tests, EN/JA win bots, captures). Build `Builds/G011_S8_Win64`. Not committed.
+
+## R-004 S7 jamming shots checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S7 boss jamming shots (D-084).** Mothership drawn smaller; bosses fire one-character shots that one key destroys and that scramble meteor clues for 3 s when they land. Codex implemented from Claude's spec; Claude reviewed, fixed visuals and verified: EditMode 218/218, PlayMode 105/105, EN/JA win bots, jam captures. Build `Builds/G011_S7_Win64`. Not committed.
+
+## R-004 S6 and boss art checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S6 + boss art (D-082, D-083).** Adaptive pressure for Normal/Hard, extra session telemetry, flash intensity and slow-vocabulary settings; bosses now drawn as a UFO and an enemy mothership. Codex implemented both from Claude's specs; Claude reviewed, fixed the boss layout and verified: EditMode 215/215, PlayMode 102/102, EN/JA win bots and Hard lose bot, boss captures. Build `Builds/G010_S6b_Win64`. Not committed.
+
+## R-004 S5 bosses checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S5 bosses (D-081).** Comet Warden before wave 3 (3 sideways passes) and Lexicon Leviathan after the last wave (descending body, 3 nodes → 3-word core → escorts + final word; victory held until it ends). Codex implemented from Claude's spec; Claude reviewed, fixed the layout and verified: EditMode 210/210, PlayMode 100/100, build `Builds/G010_S5_Win64` (replaces G010_S4, deleted). Next: S6. Not committed.
+
+## R-004 S4 power-ups checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S4 power-ups (D-080).** Shield Cell, Time Bubble, Recall Beacon (75% assisted), Combo Guard, Chain Spark, won from Supply Cache (always) and Rescue Beacon (when HP is full). EditMode 204/204, PlayMode 95/95, build `Builds/G010_S4_Win64` (replaces G010_S3, deleted). Next: S5 bosses, through Codex. Not committed.
+
+## R-004 S3 run events checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S3 run events (D-079).** Seeded `EventDirector`; Meteor Shower, Rescue Beacon and Supply Cache pods (+1 HP), Eclipse choice (Dark Side ×1.5), Quiet Orbit (combo kept), Memory Echo (cued missed words). EditMode 198/198, PlayMode 91/91, build `Builds/G010_S3_Win64` (replaces G010_S2, deleted). Next: S4 power-ups. Not committed.
+
+## R-004 S2 meteor kinds checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S2 meteor kinds (D-078).** Shielded (from wave 2: break a short other word first, half points, then the core word) and Splitter (from wave 3: 2 slower fragments with other words; a fragment breach costs no HP). EditMode 190/190, PlayMode 87/87, build `Builds/G010_S2_Win64` (replaces G010_S1, deleted). EN and JA win bots at Hard: Victory with 6 shields, 14 fragments, no exceptions. Next: S3 events. Not committed.
+
+## R-004 S1 gameplay checkpoint (2026-11-30)
+
+2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S1 gameplay (owner answered Q1–Q5, D-074–D-077).** Normal/Hard/Expert 5 waves (50 meteors), Easy 3; combo tiers 5/10/20 (×1.1/1.25/1.5), a miss drops one tier; a breached word echoes once after ≥4 spawns, never two echoes in a row; dev flag `-g006Invincible`. EditMode 183/183, PlayMode 85/85, build `Builds/G010_S1_Win64`. Builds kept: G009_R10 (report build, main), G009_R4 (fallback), G010_S1 (work in progress); R2/R3 deleted. Plan: `docs/game/METEOR_GAMEPLAY_PLAN_v0.1.md`. Next: S2. Not committed.
+
+## R10 owner feedback round: job button, rename, growing flashcards, music, settings, Expert cross clue (2026-11-30)
+
+2026-11-30, uncommitted on top of `b565f4b` (includes R8, R8b, R9):
+- Library: the "Đang tạo bộ từ" button fills with the job progress (`RunProgress.Fraction`) and is hidden when no job runs; the Library now polls the job state every 5 s so a finished job stops showing as running. Planets are unique per pack (`PlanetSlot`, PlayerPrefs `mp1.planet_slots`; a new pack takes a free sprite). The locked pack can be renamed in the target drawer (click the name or "Đổi tên"; PlayerPrefs `mp1.pack_name:<key>`; empty restores the default; Esc cancels without leaving the Library). NEW stays only in the Library; the job screen no longer says "gắn nhãn NEW".
+- Learn while loading (D-072): the runner rebuilds `content_pack_partial` after every 2 more ready words (not for the last word) by building `content_pack_partial.next` and swapping folders; Unity ignores the swap folders. Flashcards on a partial pack check every 3 s and append new words at the end of the deck. Needs a rebuilt Docker image (`docker compose build pipeline`) before a real run uses it; not rebuilt yet.
+- Expert cross clue (D-073): GameSetup custom panel shows "Gợi ý chuyên gia" only at Expert: Vietnamese meaning, show Japanese type English, or show English type Japanese (switches the learning language). `GameConfig.CrossClue`, `LearningItem.CrossText`.
+- Music: `MusicPlayer` (persistent, crossfade, silent in batch mode) plays `Resources/Music/music_menu.ogg` (Galactic Temple by yd, CC0) and `music_game.ogg` in Meteor Defense (Exploration Theme by CleytonKauffman, CC0). Settings console on the main menu (`SettingsView`, `GameSettings`): master and music volume in 10 steps, reduced motion (persisted), fullscreen.
+- Verification: EditMode 178/178, PlayMode 85/85, Python 244/244; build `Builds/G009_R10_Win64` (R9 and R6dev removed). Not checked live: music playback and volume by ear, rename typing with IME, growing flashcards in a real Docker run.
+
+## R9 Excel import as a planet scan (2026-11-30)
+
+2026-11-30, uncommitted on top of `b565f4b` (includes R8 and R8b):
+- New `Scripts/UI/PlanetLoader.cs`: a dim planet spins while its lit copy fills from the bottom with progress (RectMask2D), glowing surface line, outer progress ring and percent; while the system boots a scan arc sweeps instead. Unscaled time; F2 stops motion.
+- ImportExcel: "Trạm quét // Tìm hành tinh mới", system console (scanner planet, status, choose workbook) and signal console (preview rows, diagnostics as signal noise, start "Bắt đầu nạp hành tinh"). Docker start plus AI warm-up reads as "Khởi động hệ thống"; ready text is `ImportExcelController.ReadyText`.
+- PipelineJob: big planet loader on the left, stage list grouped as KHỞI ĐỘNG HỆ THỐNG (Docker, Qwen warm-up) and NẠP HÀNH TINH (scan words, images, audio, add to Library with NEW). The planet sprite is keyed on the job id, and the Library uses the same key for imported packs, so the loaded planet looks the same there.
+- Library: imported packs show a NEW chip and "MỚI" next to the sector until the player locks onto them once (PlayerPrefs `mp1.seen_imports`, EditMode tested).
+- Verification: EditMode 171/171, PlayMode 84/84; build `Builds/G009_R9_Win64` (superseded by R10 and removed; R8b and R6dev removed). Job screen checked with a fake running/starting job in a temp jobs root, no Docker run. The ImportExcel capture started Docker Desktop through the normal flow; it was stopped right after. No real import was run.
+
+## R8b results charts, meteor art, harder Normal/Hard (2026-11-30)
+
+2026-11-30, uncommitted on top of `b565f4b`:
+- Results screen (`Scripts/Game/ResultsView.cs`, new): three animated rings (word accuracy, typing accuracy, vocabulary coverage), eight count-up stat tiles, an outcome bar for the 30 spawns (correct / missed / unresolved), a per-word error chart (missed / wrong Enter / typos, 6 worst words) and a grade badge S-D (`GradeFor`, EditMode tested). Unscaled time; F2 shows the final state. `ResultsText()` (D-049 text) is still built for tests and logs, its label is hidden.
+- Meteors: 18 original cel-shaded sprites from `game/New Unity Project/Tools/gen_meteors.py` (rock, dust, ice, molten, gold, amethyst; 3 shapes each), glow aura per kind, random rotation. Kenney flat meteors and the photo-real OpenGameArt packs were tried and dropped (owner: "hơi chán", then "hơi real quá"). Size and hit radius unchanged.
+- Difficulty D-071: Normal fall 15 to 13 s, spawn 6 to 5 s; Hard fall 12 to 10 s, spawn 5 to 4 s; Expert fall 10 to 8.5 s, spawn 4 to 3.5 s so it stays above Hard. GameConfig defaults follow Normal.
+- Verification: EditMode 170/170, PlayMode 84/84; build `Builds/G009_R8b_Win64` (superseded by R9 and removed); drafts R6dev and R8 removed. Owner has not played the new difficulty; the dev bot now loses Normal at time scale 2-6, so bot captures show a lost game.
+
+## R8 Meteor Defense console pass (2026-11-30)
+
+2026-11-30, uncommitted on top of `b565f4b`:
+- Gameplay: top HUD console plate (shield HP as red ship icons, header, wave/combo, score, progress), pill Back/Pause, console answer box with chip input. Meteor clue/answer labels are chamfered chips (`UI/chip_fill`/`chip_stroke`) with edge colour for idle/selected/wrong; the target gets a slowly turning tick ring plus closing lock-on brackets. Glowing, humming shield line; red ship and red lasers (same ship as the menu) with an engine glow; glow flashes on hits and on destroy.
+- Pause/End/Error overlays use the console plate and pill buttons; results ring is `ring_solid` with a faint track. Console decorations ignore layout groups.
+- GameSetup: console panels, title tag, pill options with a lit selected state (teal fill, cyan text, bold underline), ghost custom toggle (`+ Tuỳ chỉnh`, the ▾ glyph was missing in the font), chip preview, primary Start pill.
+- Verification: EditMode 161/161, PlayMode 84/84; build `Builds/G009_R8_Win64`; drafts R6dev and R7d removed. Motion (lock-on, flashes, shield hum) and sound not seen live.
+
 ## Checkpoint 2026-11-29 (end of day)
 
 Branch `feature/unity-g008-baseline`: commits `1db1601` (furigana pipeline) and `4a489a3` (Unity UI redesign R4-R7d) plus this docs commit; not pushed. Latest build `Builds/G009_R7d_Win64`; demo fallback `G009_R4_Win64`. Next (2026-11-30, owner): apply the same art direction to Meteor Defense, then Results and the AI job screen; delete draft build `G009_R7c_Win64` once it is closed. Left out of commits on purpose: README.md, comand.txt, unified_dataset_v1.json, integration_notes.md, schedule/, Noto SDF font assets, .claude/, the Kaggle notebook, game/UXUI/, the background image, reports/.

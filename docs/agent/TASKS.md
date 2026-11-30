@@ -1,5 +1,42 @@
 # Current tasks
 
+## R-004 S10 — Plan for 2026-12-01 (owner request 2026-11-30, NOT STARTED)
+
+Owner asked on 2026-11-30 (in Vietnamese) for four changes, then for this plan to run the next day:
+1. Cut the jam time to 1.5 s.
+2. Make the first wave always harder.
+3. Run an event in every wave from wave 2.
+4. Store power-ups for later use, on keys 1 2 3 4, with icons.
+
+Work rule: Claude plans and reviews; Codex implements. No commit or push until the owner asks.
+
+- **S10-A Jam 1.5 s (small, Claude):** set `JamShots.JamSeconds = 1.5f`, and change the "NHIỄU TÍN HIỆU · 3 giây" toast and the fragment toast to 1.5 s. Update `G011JamTests` (3f → 1.5f) and the D-084/D-085 text in a new decision.
+- **S10-B Harder first wave:** today wave 0 is the slowest (`FallSeconds(term, 0)` has no speed-up, there are no shields or splitters, and there is no event).
+  - Add `GameConfig.FirstWaveFallFactor` (proposal 0.9: 10% faster) and `FirstWaveSpawnFactor` (0.9). Apply them to wave 0 only.
+  - Allow shields from wave 0 on Normal, Hard and Expert (`ShieldFromWave = 0`). Easy keeps 1.
+  - The owner decides the exact numbers at review. Tests: an EditMode check that wave-0 fall and spawn are shorter than the old values; bots on every difficulty still win.
+- **S10-C An event in every wave from wave 2:**
+  - `EventDirector.PlanWave` drops `RunEvent.None` from the pool when wave >= 1.
+  - Each event is still capped (Shower and Beacon at most 2 per run, Eclipse once, never twice in a row). If the pool runs empty, fall back to Quiet Orbit or Memory Echo, or allow a third Shower. That choice goes to the owner at review.
+  - A boss boundary still blocks Eclipse.
+  - Update `G010EventTests` (there is now no None after wave 0) and the 5-wave run sequence tests.
+- **S10-D Power-up inventory:**
+  - **Storage:** power-ups go into slots instead of firing at once. 4 slots, one per kind order or first-come (owner decides). Proposal: 4 slots, and a same-kind pickup stacks to ×2.
+  - **Keys:** 1/2/3/4 use the slot (Alpha and Keypad).
+    - Conflict: the Eclipse choice also uses 1/2. While `choosing`, keys 1/2 stay the Eclipse choice and slot use is blocked.
+    - Digits must never reach the answer input. JA IME input needs a check that number keys during composition do not trigger a slot.
+  - **HUD:** a slot bar at the bottom centre, beside the ship. Each slot shows an icon, the key number, a count and a cooldown or active timer. The S8b chips move to "active effects" only.
+  - **Icons:** one icon per power from CC0 packs already in `game/UXUI` (Kenney space-shooter `PNG/Power-ups/*`, game-icons-like shapes from the Kenney particle pack), copied into `Art/Sprites/Power/` with ASSET_SOURCES rows.
+  - **Behaviour:**
+    - Shield Cell is used on demand: pressing its key arms the barrier for the next breach.
+    - Time Bubble, Chain Spark, Recall and Combo Guard start on key press.
+    - The pickup banner says "nhấn <key> để dùng".
+    - Unused slots at session end are recorded in history (`power_ups_unused`).
+  - **Tests:** a grant stores the power without applying it; the key applies it and empties the slot; Eclipse blocks keys 1/2; IME composition never fires a slot; full slots refuse or stack per the owner's choice.
+  - **Dev bot:** uses a stored power when one is available, for example Time Bubble when 3 or more meteors are on screen.
+- **Order:** A, then B and C (one Codex task), then D (its own Codex task). After that: EditMode, PlayMode, bots on every difficulty, captures, a new build `G011_S10_Win64`, and docs (D-088+).
+- **Open owner decisions:** the first-wave numbers, the event fallback when the pool is empty, the slot count and stacking rule, and whether Shield Cell stays automatic or is used on a key.
+
 ## R5-UX2 — Word Orbit UX/UI redesign, part 2
 
 - Status: **PARTIAL, UNITY_VERIFICATION_PENDING**, 2026-11-29. Library star map and drawer, import progress, results and missed mastery, typing feedback, setup presets, and focused tests edited in Unity sources. Targeted `git diff --check` passed. Generated scenes, Unity compilation/EditMode/PlayMode and visual review pending Claude's licensed Unity run. No Docker/commit/push or protected path edits.
@@ -42,6 +79,24 @@
 ### R-003 Image search for text-heavy words (PROPOSED)
 
 - borrow, fragile, quiet, laugh and negotiate still pick images with the word printed on them because their pools have no better candidate (v3.2 scoring cannot fix it). Try query rules or more candidates; measure with the same labels.
+
+### R-004 Meteor Defense gameplay depth (PROPOSED, owner-requested 2026-11-30)
+
+- Plan only: [METEOR_GAMEPLAY_PLAN_v0.1](../game/METEOR_GAMEPLAY_PLAN_v0.1.md), from the owner's deep-research report. Six slices: run director + learning scheduler, 3 meteor types, 6 events, 5 power-ups, 1 mini-boss + 1 boss, adaptive pressure/telemetry.
+- Owner answered Q1–Q5 on 2026-11-30 and asked to start now (D-074–D-077).
+- **S1 DONE (uncommitted), 2026-11-30:** 5 waves for Normal/Hard/Expert, combo tiers with one-tier drop, missed-word echo after 4 spawns, `-g006Invincible` dev flag. EditMode 183/183, PlayMode 85/85, build `Builds/G010_S1_Win64` 0 warnings/errors; losing-bot run at Hard: 50 spawns, HP kept, 15/15 words seen.
+- **S2 DONE (uncommitted), 2026-11-30 (D-078):** Shielded and Splitter meteors. EditMode 190/190, PlayMode 87/87 (one earlier run had a single failure in `GameConfigFlowTests.RapidCorrectAnswersSpeakOnlyTheNewestWord`, a speech-timing test; it passed on the re-run, so it looks flaky), build `Builds/G010_S2_Win64`; EN and JA win bots at Hard: 50 spawns, 6 shielded, 7 splitters, 14 fragments, Victory, no exceptions. The shield ring and the kind tags are not yet checked by eye.
+- **S3 DONE (uncommitted), 2026-11-30 (D-079):** six events (Meteor Shower, Rescue Beacon, Supply Cache, Eclipse, Quiet Orbit, Memory Echo) driven by a seeded `EventDirector`. EditMode 198/198, PlayMode 91/91, build `Builds/G010_S3_Win64`. Bots at Hard: EN win saw Beacon ×2, Shower (7/7 cleared), Quiet Orbit, Supply Cache; JA lose saw Memory Echo, Quiet Orbit, pods escaping; no exceptions. Captures checked: Eclipse choice banner (a wave-banner fade hid it at first, fixed and covered by a test), rescue pod with CỨU HỘ 1/2, VỌNG cue, shower label and debris. Known: the pod crosses meteor lanes, so its labels can overlap a falling meteor's labels.
+- **S4 DONE (uncommitted), 2026-11-30 (D-080):** Shield Cell, Time Bubble, Recall Beacon, Combo Guard, Chain Spark; Supply Cache always gives one, Rescue Beacon gives one when HP is full. EditMode 204/204, PlayMode 95/95, build `Builds/G010_S4_Win64`; EN win bot at Normal got Recall Beacon and Combo Guard from two caches, Victory, no exceptions. HUD status text for power-ups not checked by eye.
+- Process note: S1–S4 were implemented by Claude directly, not routed to Codex as the global orchestration rule requires; the owner asked about it. From S5 on: Claude writes the spec, Codex implements through `delegate.py`, Claude reviews and runs the tests and bots.
+- **S5 DONE (uncommitted), 2026-11-30 (D-081):** Comet Warden and Lexicon Leviathan. Code by Codex from Claude's spec (`delegate.py` task R004-S5-boss, 589 s), review and layout fixes by Claude. EditMode 210/210, PlayMode 100/100, build `Builds/G010_S5_Win64`; EN and JA win bots at Normal: Warden won, Leviathan won (Nodes → Core → Support), Victory, no exceptions; captures checked for both bosses. The Warden's icy tint is barely visible on brown rock sprites.
+- **S6 DONE (uncommitted), 2026-11-30 (D-082):** adaptive pressure (Normal/Hard), session telemetry, flash intensity and slow-vocabulary settings. Code by Codex (task R004-S6-adaptive, 366 s), review by Claude. EditMode 215/215, PlayMode 102/102; EN and JA win bots: pressure 1.00 → 1.10, both bosses won, Victory; Hard lose bot: GameOver after 3 breaches. The new Settings rows were not checked by eye.
+- **Boss art DONE (uncommitted), 2026-11-30 (D-083):** UFO CANH GÁC and TÀU MẸ LEXICON use Kenney enemy-ship sprites. Build `Builds/G010_S6b_Win64` (current; G010_S5 and G010_S6 deleted). PlayMode 102/102 after the layout fix (one flaky failure on the first run, passed on re-run).
+- **S7 jamming shots DONE (uncommitted), 2026-11-30 (D-084):** smaller mothership; boss shots with one character, destroyed by one key, jam clues for 3 s on impact. Code by Codex (task R004-S7-jam), review and visual fixes by Claude. EditMode 218/218, PlayMode 105/105; EN and JA win bots: both bosses won, Victory, 3 shots destroyed each (EN run had 1 breach, JA none); invincible lose bot: shots land and jam as designed, no exceptions. Build `Builds/G011_S7_Win64` (replaces G010_S6b, deleted). A new shot can briefly overlap the firing node's answer box.
+- **S8 jam polish DONE (uncommitted), 2026-11-30 (D-085):** orb shots with effects, Tab/auto-aim on shots, fragment jam, ĐỢT CUỐI final wave, compact target console, HUD progress fix; S8b (D-086): Eclipse choice cards with 25% slow motion, visible power-up effects. Code by Codex (tasks R004-S8-jam-polish, R004-S8b-eclipse-power), review and fixes by Claude. EditMode 220/220, PlayMode 108/108; EN and JA win bots Victory with final wave and both bosses. Build `Builds/G011_S8_Win64` (replaces G011_S7, deleted).
+- **Difficulty ladder DONE (uncommitted), 2026-11-30 (D-087):** Normal harder, Hard calmer (cap 3), old Hard is now Expert. EditMode 220/220, PlayMode 108/108; EN win bots Victory on Normal/Hard/Expert, Hard lose bot GameOver. Build `Builds/G011_S9_Win64` (replaces G011_S8, deleted).
+- Next: owner playtest of `G011_S9_Win64`; commit only on the owner's instruction.
+- Builds after cleanup (2026-11-30): `G009_R10_Win64` is the main build; `G009_R4_Win64` kept as fallback; R2 and R3 deleted.
 
 ## G009-R3-RAM — Docker on demand and RAM release (D-069)
 
