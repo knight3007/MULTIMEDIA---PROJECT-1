@@ -33,6 +33,7 @@ from visual_query_policy import lookup_key
 
 OUTPUT_ROOT = PROJECT_ROOT / "reports" / "EXCEL_FULL_PIPELINE_FINAL"
 PARTIAL_READY_MIN = 5
+PARTIAL_REFRESH_STEP = 2   # R10: rebuild the early pack after this many more ready words, so learners get new words while the job runs
 
 
 def language_modes():
@@ -332,6 +333,7 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
     partial_attempted = [partial_output.exists()]
     # A container killed mid-build can leave content_pack.json without validated assets, so re-validate on resume.
     partial_valid = (partial_output / "content_pack.json").exists() and validate_pack(partial_output / "content_pack.json")["valid"]
+    partial_count = [len(load(partial_output / "content_pack.json").get("items", [])) if partial_valid else 0]
     live = {"partial_pack": "content_pack_partial/content_pack.json" if partial_valid else None,
             "partial_ready": 0, "done_items": 0, "total_items": len(manifest["items"]), "final_pack": None}
     save_json(run_dir / "live_status.json", live)
@@ -355,6 +357,28 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
                 audio[item_id][locale] = {"item_id": item_id, "locale": locale, "text": item[field],
                                           "status": "FAILED", "reason": str(exc)}
             save_json(run_dir / "audio_manifest.json", audio)
+
+    def refresh_partial(ready_items):
+        # Build the bigger early pack beside the old one, then swap folders; on any failure the old pack stays.
+        fresh, stale = run_dir / "content_pack_partial.next", run_dir / "content_pack_partial.old"
+        try:
+            for folder in (fresh, stale):
+                if folder.exists():
+                    shutil.rmtree(folder)
+            partial_pack = source_pack({**manifest, "items": ready_items})
+            partial_pack["extensions"] = language_modes()
+            partial_source = run_dir / "partial_source_pack.json"
+            save_json(partial_source, partial_pack)
+            auto_promote(partial_source, fresh)
+            partial_output.rename(stale)
+            fresh.rename(partial_output)
+            shutil.rmtree(stale, ignore_errors=True)
+            partial_count[0] = len(ready_items)
+        except Exception as exc:
+            live["partial_error"] = f"refresh {type(exc).__name__}: {exc}"
+            print(f"[PARTIAL] {live['partial_error']}", file=sys.stderr)
+            if not partial_output.exists() and stale.exists():
+                stale.rename(partial_output)
 
     def finish_item(item):
         item_id = item["item_id"]
@@ -413,6 +437,9 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
         ready_items = [entry for entry in manifest["items"] if auto_ready_item(entry, run_dir)]
         live["done_items"] = len(finished)
         live["partial_ready"] = len(ready_items)
+        if (partial_attempted[0] and partial_count[0] and len(finished) < len(manifest["items"])
+                and len(ready_items) >= partial_count[0] + PARTIAL_REFRESH_STEP):
+            refresh_partial(ready_items)
         if len(manifest["items"]) >= PARTIAL_READY_MIN and len(ready_items) >= PARTIAL_READY_MIN and not partial_attempted[0]:
             partial_attempted[0] = True
             try:
@@ -426,6 +453,7 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
                         raise ValueError("Existing partial pack invalid")
                 else:
                     auto_promote(partial_source, partial_output)
+                    partial_count[0] = len(ready_items)
                 live["partial_pack"] = "content_pack_partial/content_pack.json"
             except Exception as exc:
                 live["partial_error"] = f"{type(exc).__name__}: {exc}"

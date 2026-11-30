@@ -94,6 +94,71 @@ class DualAudioTests(unittest.TestCase):
                                  ["content_pack_partial", "content_pack_ready", "content_pack_ready"])
                 self.assertIsNone(runner.load(small / "live_status.json")["partial_pack"])
 
+    def test_partial_pack_grows_while_job_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            workbook = root / "words.xlsx"
+            workbook.write_bytes(b"mock")
+            rows = [{"item_id": f"item-{n}", "english": f"word{n}", "japanese": f"ja{n}",
+                     "vietnamese": f"vi{n}"} for n in range(9)]
+            items = [{**row, "status": "pending", "image": None, "target_sense": None,
+                      "stages": {"query": {}, "image_ranking": {}, "image_review": {}}, "errors": []} for row in rows]
+            runner.save_json(root / "import_manifest.json", {"rows": rows, "normalized_payload_sha256": "payload", "workbook_sha256": "workbook"})
+            runner.save_json(root / "processing_manifest.json", {"items": items, "pack_version": 1})
+            promotions, progress = [], []
+            original_save = runner.save_json
+
+            def save(path, data):
+                if path.name == "live_status.json":
+                    progress.append(copy.deepcopy(data))
+                original_save(path, data)
+
+            def process(new_rows, candidate_dir, images, approved, manifest_path, on_complete=None):
+                for row in new_rows:
+                    images[row["item_id"]] = {"item_id": row["item_id"], "status": "PROPOSED", "candidates": []}
+                    on_complete(row)
+
+            def build(pack, destination, *args):
+                destination.mkdir()
+                (destination / "content_pack.json").write_text(json.dumps(pack), encoding="utf-8")
+
+            def promote(manifest, destination):
+                pack = runner.load(manifest)
+                promotions.append((destination.name, [item["item_id"] for item in pack["items"]], progress[-1]["done_items"]))
+                destination.mkdir()
+                (destination / "content_pack.json").write_text(json.dumps(pack), encoding="utf-8")
+                runner.save_json(destination / "promotion_report.json", {"source_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()})
+
+            def source(manifest, *args):
+                return {"pack_version": manifest["pack_version"], "items": copy.deepcopy(manifest["items"])}
+
+            def audio(item_id, locale, text, run_dir, cache, *, force):
+                return {"item_id": item_id, "locale": locale, "text": text, "status": "GENERATED",
+                        "path": f"audio/{item_id}-{locale}.mp3", "sha256": locale, "duration_seconds": 1}
+
+            with patch.object(runner, "validate", return_value={"valid": True, "normalized_payload_sha256": "payload"}), \
+                    patch.object(runner, "check_import"), patch.object(runner, "load_approved", return_value={}), \
+                    patch.object(runner, "historical_no_suitable", return_value=set()), \
+                    patch.object(runner, "japanese_cache", return_value={}), \
+                    patch.object(runner, "process_new_images", side_effect=process), \
+                    patch.object(runner, "selected_image_candidate", return_value={"jpeg_path": "mock.jpg", "jpeg_sha256": "image", "candidate_id": "candidate"}), \
+                    patch.object(runner, "make_audio", side_effect=audio), \
+                    patch.object(runner, "put_asset", side_effect=lambda path, root, kind, provider: {"path": str(path), "sha256": kind}), \
+                    patch.object(runner, "auto_ready_item", side_effect=lambda item, root: item["status"] == "needs_review"), \
+                    patch.object(runner, "source_pack", side_effect=source), \
+                    patch.object(runner, "validate_pack", return_value={"valid": True, "errors": []}), \
+                    patch.object(runner, "build_pack", side_effect=build), \
+                    patch.object(runner, "auto_promote", side_effect=promote), \
+                    patch.object(runner, "gallery"), \
+                    patch.object(runner.subprocess, "run", return_value=SimpleNamespace(stdout="mock-head")), \
+                    patch.object(runner, "save_json", side_effect=save):
+                runner.execute(workbook, root)
+                names = [name for name, _, _ in promotions]
+                self.assertEqual(names, ["content_pack_partial", "content_pack_partial.next", "content_pack_ready"])
+                self.assertEqual(len(promotions[1][1]), 7, "rebuilt after two more ready words, not for the last word")
+                self.assertEqual(len(runner.load(root / "content_pack_partial" / "content_pack.json")["items"]), 7)
+                self.assertFalse((root / "content_pack_partial.next").exists() or (root / "content_pack_partial.old").exists())
+
     def test_execute_audio_manifest_keeps_locale_order_with_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
