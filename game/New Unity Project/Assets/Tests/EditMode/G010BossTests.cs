@@ -7,20 +7,22 @@ namespace MP1.Tests
     public class G010BossTests
     {
         [Test]
-        public void WardenConsumesThreePassesAndMissesSlowTheNext()
+        public void WardenConsumesFourPassesAndMissesSlowTheNext()
         {
             var b = new BossFight(BossKind.CometWarden);
             Assert.AreEqual(BossPhase.Passes, b.Phase);
             b.NodeKilled(); b.CoreWordAnswered(); b.FinalWordAnswered();
-            Assert.AreEqual(3, b.PassesLeft);
+            Assert.AreEqual(4, b.PassesLeft);
             b.PassAnswered(); b.PassMissed();
-            Assert.AreEqual(7.7f, b.NextPassSeconds(7f), 0.001f);
+            Assert.AreEqual(6.6f, b.NextPassSeconds(6f), 0.001f);
             b.PassAnswered();
-            Assert.AreEqual((BossPhase.Defeated, false, 2, 1), (b.Phase, b.Won, b.PassesHit, b.PassesMissed));
+            Assert.AreEqual(BossPhase.Passes, b.Phase);
+            b.PassAnswered();
+            Assert.AreEqual((BossPhase.Defeated, false, 3, 1), (b.Phase, b.Won, b.PassesHit, b.PassesMissed));
             b.PassAnswered();
             Assert.AreEqual(0, b.PassesLeft);
             var perfect = new BossFight(BossKind.CometWarden);
-            perfect.PassAnswered(); perfect.PassAnswered(); perfect.PassAnswered();
+            perfect.PassAnswered(); perfect.PassAnswered(); perfect.PassAnswered(); perfect.PassAnswered();
             Assert.IsTrue(perfect.Won);
         }
 

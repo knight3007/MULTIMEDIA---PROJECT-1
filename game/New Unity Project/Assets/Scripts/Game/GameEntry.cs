@@ -32,7 +32,7 @@ namespace MP1.Game
         public static string Name(TargetingMode t) => t switch { TargetingMode.Hybrid => "Tự động + Tab", TargetingMode.Auto => "Tự động", _ => "Thủ công (Tab)" };
 
         public static string Explain(GameConfig c) =>
-            $"<b>{Name(c.Difficulty)}</b>: {c.StartingHp} HP, thiên thạch rơi {c.BaseFallSeconds:0} s, tối đa {c.MaxConcurrent} cùng lúc, cứ {c.MinSpawnInterval:0} s một thiên thạch. 30 thiên thạch mỗi ván.\n" +
+            $"<b>{Name(c.Difficulty)}</b>: {c.StartingHp} HP, thiên thạch rơi {c.BaseFallSeconds:0} s, tối đa {c.MaxConcurrent} cùng lúc, cứ {c.MinSpawnInterval:0.#} s một thiên thạch. {c.WaveCount} đợt, {c.SessionSpawns} thiên thạch mỗi ván.\n" +
             $"<b>{Name(c.Hint)}</b>: " + (c.Hint == HintMode.NoHint ? "chỉ hiện nghĩa tiếng Việt." : "nghĩa tiếng Việt và chữ đầu của đáp án.") + "\n" +
             $"<b>{Name(c.Answer)}</b>: " + (c.Answer == AnswerMode.FullWord ? "gõ đầy đủ từ cần học." :
                 $"ẩn khoảng {c.HiddenRatio:P0} chữ cái, chỉ gõ các chữ còn thiếu theo thứ tự trái → phải.") + "\n" +

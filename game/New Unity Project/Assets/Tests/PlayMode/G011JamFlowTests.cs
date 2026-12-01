@@ -75,7 +75,7 @@ namespace MP1.Tests
             Assert.IsTrue(target.ClueJammed); Assert.AreNotEqual(clue, target.Clue.text);
             Assert.AreEqual(hp, G.Session.Hp);
             Time.timeScale = 5f;
-            float end = Time.realtimeSinceStartup + 3f;
+            float end = Time.realtimeSinceStartup + JamShots.JamSeconds + 1f;
             while (G.JamActive && Time.realtimeSinceStartup < end) yield return null;
             Assert.IsFalse(G.JamActive);
             Assert.AreEqual(clue, target.Clue.text);

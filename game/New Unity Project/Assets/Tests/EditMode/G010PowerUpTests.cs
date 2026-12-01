@@ -6,6 +6,25 @@ namespace MP1.Tests
     /// <summary>R-004 S4 (D-080): power-up state kept by the session.</summary>
     public class G010PowerUpTests
     {
+        [Test]
+        public void StoredPowersCapAtTwoAndSpendOnce()
+        {
+            var slots = new PowerSlots();
+            Assert.IsFalse(slots.Store(PowerUp.ShieldCell));
+            Assert.IsFalse(slots.Spend(PowerUp.TimeBubble));
+            foreach (PowerUp p in new[] { PowerUp.TimeBubble, PowerUp.RecallBeacon, PowerUp.ComboGuard, PowerUp.ChainSpark })
+            {
+                Assert.IsTrue(slots.Store(p));
+                Assert.IsTrue(slots.Store(p));
+                Assert.IsFalse(slots.Store(p));
+                Assert.AreEqual(2, slots.Stored(p));
+                Assert.IsTrue(slots.Spend(p));
+                Assert.AreEqual(1, slots.Stored(p));
+                Assert.IsTrue(slots.Spend(p));
+                Assert.IsFalse(slots.Spend(p));
+            }
+        }
+
         static MeteorDefenseSession Playing(int hp = 3, int spawns = 20)
         {
             var s = new MeteorDefenseSession(new GameConfig { StartingHp = hp, SessionSpawns = spawns, ScoreMultiplier = 1f });

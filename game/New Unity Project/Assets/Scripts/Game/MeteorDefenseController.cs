@@ -36,6 +36,7 @@ namespace MP1.Game
         // R8 console look (all optional): glow flashes, chip outlines, lock-on brackets, plain bar sprite.
         [SerializeField] Sprite glowSprite, edgeSprite, cornersSprite, barSprite;
         [SerializeField] Sprite jamOrbSprite, jamSparkSprite, jamBoltSprite;
+        [SerializeField] Sprite powerShieldSprite, powerBubbleSprite, powerRecallSprite, powerGuardSprite, powerSparkSprite;
         [SerializeField] Material glowMaterial;
         [SerializeField] Color[] meteorAuras;   // glow colour per meteorSprites entry
         LineRenderer defenseGlow;
@@ -71,6 +72,7 @@ namespace MP1.Game
         public AdaptivePressure Pressure { get; private set; }
         readonly List<double> responseSeconds = new List<double>();
         readonly List<string> grantedPowerUps = new List<string>();
+        readonly List<string> usedPowerUps = new List<string>();
         bool slowVocabulary;
         bool noJam;
         int flashLevelAtStart;
@@ -161,7 +163,8 @@ namespace MP1.Game
             BuildHp();
             BuildChoiceOverlay();
             BuildPowerVisuals();
-            input.onValidateInput += (t, i, c) => c == '\t' ? '\0' : c;
+            // shortcut: digits are power keys 1-4 and never typed; a pack word with a digit cannot be answered. Upgrade if a pack ever needs digits.
+            input.onValidateInput += (t, i, c) => c == '\t' || c >= '0' && c <= '9' ? '\0' : c;
             input.onValueChanged.AddListener(OnTyped);
             Input.imeCompositionMode = IMECompositionMode.On;
             headerText.text = $"METEOR DEFENSE · {LearningModes.Label(Mode)} · pack v{LearningSession.Pack.PackVersion}\n<size=85%><color=#B8C9D5>{GameLabels.Summary(config)}{(slowVocabulary ? " · chậm từ vựng" : "")}</color></size>";
@@ -232,12 +235,15 @@ namespace MP1.Game
             }
             PumpSpeech();
             if (Session.State != SessionState.Playing) return;
+            if (free && !choosing)
+                for (int key = 1; key <= 4; key++)
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + key - 1) || Input.GetKeyDown(KeyCode.Keypad1 + key - 1)) PressPowerKeyForTests(key);
 
             Session.Tick(Time.unscaledDeltaTime);
             if (Pressure != null)
             {
                 int steps = Pressure.Steps;
-                bool relief = Pressure.Tick(Session.ActiveSeconds);
+                bool relief = Pressure.Tick(Session.ActiveSeconds, Session.Combo);
                 if (steps != Pressure.Steps) Debug.Log($"G010_ADAPT factor={Pressure.Factor:F2} step={Pressure.Steps} relief={relief}");
                 if (relief && director != null && activeEvent == RunEvent.None && !BossActive && !choosing) StartQuiet(true);
             }
@@ -359,7 +365,7 @@ namespace MP1.Game
                     if (m.BossPart && boss != null && boss.Kind == BossKind.Leviathan) continue;
                     float edge = Camera.main.orthographicSize * Camera.main.aspect + 1.5f;
                     if ((m.DriftX >= 0f ? m.transform.position.x < edge : m.transform.position.x > -edge) || !Session.RegisterEscape(m.Id)) continue;
-                    if (m.BossPart) { Session.RegisterBossMiss(m.Id); boss.PassMissed(); bossParts.Remove(m); }
+                    if (m.BossPart) { Session.RegisterBossMiss(m.Id); boss.PassMissed(); bossParts.Remove(m); UfoEscaped(m); }
                     Active.RemoveAt(i--);
                     drafts.Remove(m.Id);
                     if (m.Id == Target) { Target = -1; input.SetTextWithoutNotify(""); }
@@ -386,7 +392,7 @@ namespace MP1.Game
                 if (m.Fragment)
                 {
                     StartJam(m.transform.position, "fragment");
-                    Toast($"Mảnh “{w.Meaning}” lọt qua · NHIỄU 3 giây · đáp án: {w.SourceText}{(w.Reading != null ? $" ({w.Reading})" : "")}", new Color32(240, 200, 140, 255));
+                    Toast($"Mảnh “{w.Meaning}” lọt qua · NHIỄU {JamShots.JamSeconds:0.#} giây · đáp án: {w.SourceText}{(w.Reading != null ? $" ({w.Reading})" : "")}", new Color32(240, 200, 140, 255));
                 }
                 else
                 {
@@ -564,7 +570,7 @@ namespace MP1.Game
         Image[] scanlines;
         Image finalVignette;
         public bool FinalWave { get; private set; }
-        bool wardenFired;
+        int wardenShots;
         Image jamOverlay;
         public IReadOnlyList<JamShotView> JamShotsOnScreen => jamShots;
         public bool JamActive => Time.time < jamUntil;
@@ -588,7 +594,7 @@ namespace MP1.Game
                 wardenStarted = true;
                 nextBossPass = Time.time;
                 SpawnWardenPass();
-                Banner("UFO CANH GÁC", "3 lượt băng qua · gõ đủ cả 3", "FF6B9B", 1.5f);
+                Banner("UFO CANH GÁC 1/4", "4 lượt băng qua · gõ đủ cả 4", "FF6B9B", 1.5f);
             }
             else
             {
@@ -649,14 +655,15 @@ namespace MP1.Game
         void SpawnWardenPass()
         {
             if (boss == null || boss.Phase != BossPhase.Passes) return;
-            int pass = 4 - boss.PassesLeft;
-            var m = SpawnBossPart($"UFO CANH GÁC {pass}/3", Vector2.zero);
+            int pass = 5 - boss.PassesLeft;
+            var m = SpawnBossPart($"UFO CANH GÁC {pass}/4", Vector2.zero);
             if (m == null) { boss.PassMissed(); AfterWardenPass(); return; }
+            if (pass > 1) Banner($"UFO CANH GÁC {pass}/4", "gõ tên để chặn", "FF6B9B", 1f);
             float halfW = Camera.main.orthographicSize * Camera.main.aspect;
             bool right = pass % 2 == 1;
             m.transform.position = new Vector3(right ? -halfW - 1f : halfW + 1f, 0.6f, 0f);
-            m.DriftX = (right ? 1f : -1f) * (2f * halfW + 2.5f) / (boss.NextPassSeconds(slowVocabulary ? 9.1f : 7f) * (Mode == LearningMode.JapaneseToVietnamese ? GameConfig.JapaneseBossFactor : 1f));
-            wardenFired = false;
+            m.DriftX = (right ? 1f : -1f) * (2f * halfW + 2.5f) / (boss.NextPassSeconds(slowVocabulary ? 7.8f : 6f) * (Mode == LearningMode.JapaneseToVietnamese ? GameConfig.JapaneseBossFactor : 1f));
+            wardenShots = 0;
             Dress(m, wardenSprite, 1.5f, Color.white);
             StartCoroutine(FadeIn(m, 0.2f));
             RefreshHud();
@@ -870,6 +877,17 @@ namespace MP1.Game
             return true;
         }
 
+        /// <summary>Owner (2026-12-01): letting the UFO through must hurt. The pass already counts as a missed word and drops a combo tier; it also jams and flashes, no HP.</summary>
+        void UfoEscaped(MeteorView m)
+        {
+            StartJam(new Vector3(Mathf.Clamp(m.transform.position.x, -6f, 6f), DefenseY, 0f), "ufo");
+            if (damageRoutine != null) StopCoroutine(damageRoutine);
+            damageRoutine = StartCoroutine(DamageFeedback());
+            if (breachClip) sfx.PlayOneShot(breachClip, 0.4f);
+            Toast($"UFO THOÁT · NHIỄU {JamShots.JamSeconds:0.#} giây · mất bậc combo · đáp án: {m.Item.SourceText}", new Color32(255, 107, 155, 255));
+            Debug.Log($"G010_BOSS escape pass ufo={m.Id}");
+        }
+
         void StartJam(Vector3 at, string source)
         {
             jamUntil = Time.time + JamShots.JamSeconds;
@@ -924,7 +942,7 @@ namespace MP1.Game
                 if (Target == JamShots.TargetId(shot.Id)) { Target = -1; input.SetTextWithoutNotify(""); UpdateTarget(); }
                 StartJam(shot.transform.position, "shot");
                 Destroy(shot.gameObject);
-                Toast("NHIỄU TÍN HIỆU · 3 giây", new Color32(255, 79, 216, 255));
+                Toast($"NHIỄU TÍN HIỆU · {JamShots.JamSeconds:0.#} giây", new Color32(255, 79, 216, 255));
             }
             bool active = JamActive;
             foreach (var m in Active) m.SetJammed(active);
@@ -980,10 +998,12 @@ namespace MP1.Game
             if (!BossActive) return;
             if (boss.Kind == BossKind.CometWarden)
             {
-                if (!wardenFired && bossParts.Count > 0 && (bossParts[0].DriftX > 0f ? bossParts[0].transform.position.x >= 0f : bossParts[0].transform.position.x <= 0f))
+                if (wardenShots < 2 && bossParts.Count > 0)
                 {
-                    wardenFired = true;
-                    FireJamShot(bossParts[0].transform.position);
+                    float third = Camera.main.orthographicSize * Camera.main.aspect / 3f;
+                    float crossing = bossParts[0].DriftX > 0f ? (wardenShots == 0 ? -third : third) : (wardenShots == 0 ? third : -third);
+                    if (bossParts[0].DriftX > 0f ? bossParts[0].transform.position.x >= crossing : bossParts[0].transform.position.x <= crossing)
+                    { wardenShots++; FireJamShot(bossParts[0].transform.position); }
                 }
                 if (bossParts.Count == 0 && Time.time >= nextBossPass) SpawnWardenPass();
                 return;
@@ -1288,7 +1308,6 @@ namespace MP1.Game
             {
                 var p = RollPowerUp();
                 Grant(p);
-                Toast($"{(cache ? "TIẾP TẾ NHẬN ĐƯỢC" : "HP đã đầy · tàu tặng")}: {PowerName(p)}", new Color32(131, 226, 177, 255));
             }
             Debug.Log($"G010_EVENT reward pod={m.Id} hp={Session.Hp} score={Session.Score}");
         }
@@ -1326,6 +1345,9 @@ namespace MP1.Game
         System.Random powerRng;
         float bubbleUntil, sparkUntil, hudTick;
         int recallLeft;
+        readonly PowerSlots powerSlots = new PowerSlots();
+        readonly float[] powerPulseUntil = new float[5];
+        public int Stored(PowerUp p) => powerSlots.Stored(p);
         public int RecallLeft => recallLeft;
         public bool BubbleActive => Time.time < bubbleUntil;
         public bool SparkActive => Time.time < sparkUntil;
@@ -1335,7 +1357,7 @@ namespace MP1.Game
             switch (p)
             {
                 case PowerUp.ShieldCell: return "Ô KHIÊN";
-                case PowerUp.TimeBubble: return "BONG BÓNG THỜI GIAN";
+                case PowerUp.TimeBubble: return "CHẬM";
                 case PowerUp.RecallBeacon: return "ĐÈN NHỚ";
                 case PowerUp.ComboGuard: return "GIỮ COMBO";
                 default: return "TIA NỐI";
@@ -1354,7 +1376,7 @@ namespace MP1.Game
             }
         }
 
-        /// <summary>A random power-up from the seeded roll; Shield Cell and Combo Guard are skipped while already full.</summary>
+        /// <summary>A random power-up from the seeded roll; full stores are skipped.</summary>
         public PowerUp RollPowerUp()
         {
             powerRng ??= new System.Random(seed * 17 + 11);
@@ -1362,27 +1384,29 @@ namespace MP1.Game
             foreach (PowerUp p in System.Enum.GetValues(typeof(PowerUp)))
             {
                 if (p == PowerUp.ShieldCell && Session.ShieldCells >= MeteorDefenseSession.MaxShieldCells) continue;
-                if (p == PowerUp.ComboGuard && Session.ComboGuards > 0) continue;
+                if (p != PowerUp.ShieldCell && Stored(p) >= PowerSlots.MaxStored) continue;
                 pool.Add(p);
             }
-            return pool[powerRng.Next(pool.Count)];
+            return pool.Count == 0 ? PowerUp.TimeBubble : pool[powerRng.Next(pool.Count)];
         }
 
-        /// <summary>Applies a power-up at once (no inventory, no key). Public for tests.</summary>
+        /// <summary>Shield Cells apply automatically; the four other powers are stored for keys 1-4.</summary>
         public void Grant(PowerUp p)
         {
             if (Session == null || Session.State != SessionState.Playing) return;
-            switch (p)
+            if (p == PowerUp.ShieldCell)
             {
-                case PowerUp.ShieldCell: Session.GrantShieldCell(); break;
-                case PowerUp.ComboGuard: Session.GrantComboGuard(); break;
-                case PowerUp.RecallBeacon: recallLeft = RecallCharges; break;
-                case PowerUp.TimeBubble: bubbleUntil = Time.time + BubbleSeconds; break;
-                case PowerUp.ChainSpark: sparkUntil = Time.time + SparkSeconds; break;
+                if (!Session.GrantShieldCell()) return;
             }
+            else if (p >= PowerUp.TimeBubble && p <= PowerUp.ChainSpark)
+            {
+                if (!powerSlots.Store(p)) { Toast($"Ô {PowerName(p)} đã đầy", PowerColor(p)); Debug.Log($"G010_POWER refused={p} full"); return; }
+                powerPulseUntil[(int)p] = Time.unscaledTime + 0.35f;
+            }
+            else return;
             grantedPowerUps.Add(p.ToString());
             Color color = PowerColor(p);
-            Banner(PowerName(p), PowerHelp(p), ColorUtility.ToHtmlStringRGB(color), 1.2f);
+            Banner(PowerName(p), p == PowerUp.ShieldCell ? PowerHelp(p) : $"đã cất vào ô {(int)p} · nhấn {(int)p} để dùng", ColorUtility.ToHtmlStringRGB(color), 1.2f);
             if (powerClip) sfx.PlayOneShot(powerClip, 0.5f);
             StartCoroutine(PowerPop(p, color));
             if (ship != null && !MotionSettings.Reduced) StartCoroutine(Flash(ship.position, 2.2f, color, 0.35f));
@@ -1390,6 +1414,31 @@ namespace MP1.Game
             Debug.Log($"G010_POWER grant={p} shieldCells={Session.ShieldCells} guards={Session.ComboGuards} recall={recallLeft}");
             RefreshHud();
         }
+
+        public bool UsePower(PowerUp p)
+        {
+            if (Session?.State != SessionState.Playing || choosing || !ImeGate.ShortcutAllowed(Composition) || Stored(p) == 0) return false;
+            switch (p)
+            {
+                case PowerUp.TimeBubble: bubbleUntil = Time.time + BubbleSeconds; break;
+                case PowerUp.RecallBeacon:
+                    if (recallLeft > 0) return false;
+                    recallLeft = RecallCharges; break;
+                case PowerUp.ComboGuard:
+                    if (!Session.GrantComboGuard()) { Toast("GIỮ COMBO đang hoạt động", PowerColor(p)); return false; }
+                    break;
+                case PowerUp.ChainSpark: sparkUntil = Time.time + SparkSeconds; break;
+                default: return false;
+            }
+            powerSlots.Spend(p);
+            powerPulseUntil[(int)p] = Time.unscaledTime + 0.35f;
+            usedPowerUps.Add(p.ToString());
+            Debug.Log($"G010_POWER use={p}");
+            RefreshHud();
+            return true;
+        }
+
+        public bool PressPowerKeyForTests(int key) => key >= 1 && key <= 4 && UsePower((PowerUp)key);
 
         void UpdatePowerUps()
         {
@@ -1878,6 +1927,8 @@ namespace MP1.Game
             rec.jam_shots_fired = jamShotsFired; rec.jam_shots_killed = jamShotsKilled; rec.jams = jams;
             if (director != null) rec.events = director.History.ConvertAll(e => e.ToString()).ToArray();
             rec.power_ups = grantedPowerUps.ToArray();
+            rec.power_ups_used = usedPowerUps.ToArray();
+            for (int i = 1; i <= 4; i++) rec.power_ups_unused += Stored((PowerUp)i);
             rec.pressure_min = (float)(Pressure?.MinFactorSeen ?? 1.0);
             rec.pressure_max = (float)(Pressure?.MaxFactorSeen ?? 1.0);
             rec.pressure_end = (float)(Pressure?.Factor ?? 1.0);
@@ -2395,30 +2446,37 @@ namespace MP1.Game
         bool powerVisualsEnded;
         readonly TMP_Text[] powerLabels = new TMP_Text[5];
         readonly Image[] powerDrains = new Image[5];
+        readonly Image[] powerSlotImages = new Image[5];
+        readonly Image[] powerSlotFrames = new Image[5];
         LineRenderer shieldBarrier;
         SpriteRenderer guardRing, sparkAura, bubbleRing;
         Image bubbleOverlay;
         TMP_Text shieldPips;
-        int shownCells = -1, shownRecall = -1, shownBubble = -1, shownSpark = -1;
-        public int ActivePowerChips { get { int n = 0; foreach (var label in powerLabels) if (label != null && label.gameObject.activeInHierarchy) n++; return n; } }
+        Image shieldSlotIcon;
+        int shownCells = -1;
+        readonly int[] shownStored = { -1, -1, -1, -1, -1 };
+        public int ActivePowerChips => Session == null ? 0 : (Session.ShieldCells > 0 ? 1 : 0) + (BubbleActive ? 1 : 0) + (recallLeft > 0 ? 1 : 0) + (Session.ComboGuards > 0 ? 1 : 0) + (SparkActive ? 1 : 0);
         public bool ShieldBarrierVisible => shieldBarrier != null && shieldBarrier.enabled;
         public bool BubbleOverlayVisible => bubbleOverlay != null && bubbleOverlay.enabled;
 
         void BuildPowerVisuals()
         {
             var canvas = input.GetComponentInParent<Canvas>().rootCanvas;
-            powerHud = UiRect("PowerChips", canvas.transform, Vector2.zero, Vector2.zero).gameObject;
+            powerHud = UiRect("PowerSlots", canvas.transform, Vector2.zero, Vector2.zero).gameObject;
             var hud = (RectTransform)powerHud.transform;
-            hud.anchorMin = hud.anchorMax = new Vector2(0.5f, 1f); hud.anchoredPosition = new Vector2(0, -140);   // centred row just under the top HUD band
-            string[] names = { "KHIÊN", "CHẬM", "ĐÈN NHỚ", "GIỮ COMBO", "TIA NỐI" };
-            for (int i = 0; i < 5; i++)
+            hud.anchorMin = hud.anchorMax = new Vector2(0.5f, 0f); hud.anchoredPosition = new Vector2(300, 140);   // bottom band, right of the ship, above the help line
+            for (int i = 1; i <= 4; i++)
             {
-                var chip = UiImage(names[i] + "Chip", hud, new Vector2((i - 2) * 165, 0), new Vector2(154, 44), new Color(0.04f, 0.08f, 0.14f, 0.92f), labelSprite);
-                UiImage("Dot", chip.transform, new Vector2(-62, 3), new Vector2(13, 13), PowerColor((PowerUp)i), glowSprite);
-                powerLabels[i] = UiText("Label", chip.transform, names[i], new Vector2(10, 4), new Vector2(130, 30), 16, Color.white);
-                powerDrains[i] = UiImage("Drain", chip.transform, new Vector2(0, -18), new Vector2(135, 3), PowerColor((PowerUp)i));
+                var chip = UiImage($"PowerSlot{i}", hud, new Vector2((i - 2.5f) * 94, 0), new Vector2(84, 84), new Color(0.04f, 0.08f, 0.14f, 0.92f), labelSprite);
+                powerSlotFrames[i] = chip;
+                Sprite icon = i == 1 ? powerBubbleSprite : i == 2 ? powerRecallSprite : i == 3 ? powerGuardSprite : powerSparkSprite;
+                powerSlotImages[i] = UiImage("Icon", chip.transform, Vector2.zero, new Vector2(62, 62), Color.white, icon);
+                powerSlotImages[i].preserveAspect = true;
+                powerSlotImages[i].type = Image.Type.Simple;
+                powerLabels[i] = UiText("Count", chip.transform, "", new Vector2(25, -27), new Vector2(42, 25), 18, Color.white);
+                UiText("Key", chip.transform, i.ToString(), new Vector2(-29, 29), new Vector2(24, 24), 18, Color.white);
+                powerDrains[i] = UiImage("Drain", chip.transform, new Vector2(0, -40), new Vector2(76, 3), PowerColor((PowerUp)i));
                 powerDrains[i].type = Image.Type.Filled; powerDrains[i].fillMethod = Image.FillMethod.Horizontal;
-                chip.gameObject.SetActive(false);
             }
             shieldBarrier = new GameObject("ShieldBarrier").AddComponent<LineRenderer>();
             shieldBarrier.transform.SetParent(transform, false); shieldBarrier.positionCount = 2;
@@ -2426,7 +2484,9 @@ namespace MP1.Game
             shieldBarrier.SetPosition(0, new Vector3(-halfW, DefenseY + 0.08f)); shieldBarrier.SetPosition(1, new Vector3(halfW, DefenseY + 0.08f));
             shieldBarrier.widthMultiplier = 0.28f; shieldBarrier.sharedMaterial = glowMaterial != null ? glowMaterial : lineMaterial;
             shieldBarrier.sortingOrder = 7; shieldBarrier.enabled = false;
-            shieldPips = UiText("ShieldPips", canvas.transform, "", new Vector2(0, -280), new Vector2(180, 40), 24, PowerColor(PowerUp.ShieldCell));
+            shieldPips = UiText("ShieldPips", hud, "", new Vector2(258, -14), new Vector2(60, 40), 22, PowerColor(PowerUp.ShieldCell));
+            shieldSlotIcon = UiImage("ShieldIcon", hud, new Vector2(222, 10), new Vector2(40, 40), Color.white, powerShieldSprite);
+            shieldSlotIcon.type = Image.Type.Simple; shieldSlotIcon.preserveAspect = true;
             shieldPips.gameObject.SetActive(false);
             guardRing = PowerSprite("GuardRing", reticleSprite != null ? reticleSprite : glowSprite, PowerColor(PowerUp.ComboGuard), 2.2f);
             sparkAura = PowerSprite("SparkAura", jamSparkSprite, PowerColor(PowerUp.ChainSpark), 1.8f);
@@ -2449,20 +2509,21 @@ namespace MP1.Game
         void SyncPowerVisuals()
         {
             if (Session == null || powerHud == null || powerVisualsEnded) return;
-            powerLabels[0].transform.parent.gameObject.SetActive(Session.ShieldCells > 0);
-            powerLabels[1].transform.parent.gameObject.SetActive(BubbleActive);
-            powerLabels[2].transform.parent.gameObject.SetActive(recallLeft > 0);
-            powerLabels[3].transform.parent.gameObject.SetActive(Session.ComboGuards > 0);
-            powerLabels[4].transform.parent.gameObject.SetActive(SparkActive);
-            if (shownCells != Session.ShieldCells) { shownCells = Session.ShieldCells; powerLabels[0].text = $"KHIÊN ×{shownCells}"; shieldPips.text = new string('◆', shownCells); }
-            if (shownRecall != recallLeft) { shownRecall = recallLeft; powerLabels[2].text = $"ĐÈN NHỚ ×{shownRecall}"; }
-            int b = BubbleActive ? Mathf.CeilToInt(bubbleUntil - Time.time) : 0, sp = SparkActive ? Mathf.CeilToInt(sparkUntil - Time.time) : 0;
-            if (shownBubble != b) { shownBubble = b; powerLabels[1].text = $"CHẬM {Mathf.Max(0, b)}s"; }
-            if (shownSpark != sp) { shownSpark = sp; powerLabels[4].text = $"TIA NỐI {Mathf.Max(0, sp)}s"; }
+            if (shownCells != Session.ShieldCells) { shownCells = Session.ShieldCells; shieldPips.text = $"×{shownCells}"; }
+            for (int i = 1; i <= 4; i++)
+            {
+                bool pulse = Time.unscaledTime < powerPulseUntil[i];
+                int stored = Stored((PowerUp)i);
+                if (shownStored[i] != stored) { shownStored[i] = stored; powerLabels[i].text = stored > 0 ? $"×{stored}" : ""; }   // no string per frame
+                powerSlotImages[i].color = new Color(1f, 1f, 1f, stored > 0 ? 1f : 0.35f);
+                powerSlotFrames[i].color = Color.Lerp(new Color(0.04f, 0.08f, 0.14f, 0.92f), PowerColor((PowerUp)i), pulse ? 0.35f * GameSettings.FlashScale : 0f);
+                powerSlotImages[i].transform.parent.localScale = Vector3.one * (!MotionSettings.Reduced && pulse ? 1.08f : 1f);
+            }
             powerDrains[1].fillAmount = Mathf.Clamp01((bubbleUntil - Time.time) / BubbleSeconds);
+            powerDrains[2].fillAmount = recallLeft / (float)RecallCharges;
+            powerDrains[3].fillAmount = Session.ComboGuards;
             powerDrains[4].fillAmount = Mathf.Clamp01((sparkUntil - Time.time) / SparkSeconds);
-            for (int i = 0; i < 5; i++) if (i != 1 && i != 4) powerDrains[i].fillAmount = 1f;
-            shieldBarrier.enabled = Session.ShieldCells > 0; shieldPips.gameObject.SetActive(Session.ShieldCells > 0);
+            shieldBarrier.enabled = Session.ShieldCells > 0; shieldPips.gameObject.SetActive(Session.ShieldCells > 0); shieldSlotIcon.enabled = Session.ShieldCells > 0;
             bubbleOverlay.enabled = BubbleActive;
             if (guardRing) guardRing.enabled = Session.ComboGuards > 0;
             if (sparkAura) sparkAura.enabled = SparkActive;
@@ -2542,7 +2603,9 @@ namespace MP1.Game
             pickupVisual = root.gameObject;
             var fade = root.gameObject.AddComponent<CanvasGroup>();
             var ring = UiImage("Ring", root, Vector2.zero, new Vector2(170, 170), color, glowSprite);
-            UiImage("Icon", root, Vector2.zero, new Vector2(100, 100), color, p == PowerUp.ShieldCell || p == PowerUp.ComboGuard ? shieldSprite : p == PowerUp.ChainSpark ? jamSparkSprite : reticleSprite);
+            Sprite icon = p == PowerUp.ShieldCell ? powerShieldSprite : p == PowerUp.TimeBubble ? powerBubbleSprite : p == PowerUp.RecallBeacon ? powerRecallSprite : p == PowerUp.ComboGuard ? powerGuardSprite : powerSparkSprite;
+            var iconImage = UiImage("Icon", root, Vector2.zero, new Vector2(100, 100), color, icon);
+            iconImage.type = Image.Type.Simple; iconImage.preserveAspect = true;
             UiText("Name", root, PowerName(p), new Vector2(0, -105), new Vector2(420, 40), 28, color);
             for (float t = 0f; t < 1.2f; t += Time.unscaledDeltaTime)
             {

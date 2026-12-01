@@ -38,6 +38,10 @@ namespace MP1.Dev
             {
                 yield return new WaitForSeconds(delay);
                 if (game.Session.State != SessionState.Playing) continue;
+                if (game.Stored(PowerUp.RecallBeacon) > 0) game.UsePower(PowerUp.RecallBeacon);
+                if (game.Stored(PowerUp.TimeBubble) > 0 && !game.BubbleActive && game.Active.Count >= 3) game.UsePower(PowerUp.TimeBubble);
+                if (game.Stored(PowerUp.ChainSpark) > 0 && !game.SparkActive && game.Active.Exists(v => game.Session.IsShielded(v.Id))) game.UsePower(PowerUp.ChainSpark);
+                if (game.Stored(PowerUp.ComboGuard) > 0 && game.Session.Combo >= 5) game.UsePower(PowerUp.ComboGuard);
                 if (game.JamShotsOnScreen.Count > 0)
                 {
                     var shot = game.JamShotsOnScreen[0];

@@ -1311,6 +1311,8 @@ namespace MP1.EditorTools
             Set(ctrl, "reticleSprite", S("UI/hud_tick_ring.png")); Set(ctrl, "labelSprite", S("UI/chip_fill.png"));
             Set(ctrl, "hpSprite", S("UI/playerLife2_red.png"));
             Set(ctrl, "jamOrbSprite", S("VFX/jam_orb.png")); Set(ctrl, "jamSparkSprite", S("VFX/jam_spark.png")); Set(ctrl, "jamBoltSprite", S("VFX/jam_bolt.png"));
+            Set(ctrl, "powerShieldSprite", S("Power/power_shield.png")); Set(ctrl, "powerBubbleSprite", S("Power/power_bubble.png"));
+            Set(ctrl, "powerRecallSprite", S("Power/power_recall.png")); Set(ctrl, "powerGuardSprite", S("Power/power_guard.png")); Set(ctrl, "powerSparkSprite", S("Power/power_spark.png"));
             Set(ctrl, "vignetteSprite", S("VFX/vignette_edge.png"));
             Set(ctrl, "glowSprite", S("VFX/glow_circle_05.png")); Set(ctrl, "edgeSprite", S("UI/chip_stroke.png")); Set(ctrl, "cornersSprite", S("UI/hud_corners.png")); Set(ctrl, "barSprite", S("UI/white.png"));
             Set(ctrl, "glowMaterial", glowMat);

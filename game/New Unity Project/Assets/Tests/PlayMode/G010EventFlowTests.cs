@@ -136,6 +136,9 @@ namespace MP1.Tests
             Assert.AreEqual(spawned, G.Session.Spawned, "no spawns while choosing");
             Assert.IsTrue(G.ChoiceOverlayVisible, "the choice cards stay visible while choosing");
             StringAssert.Contains("NHẬT THỰC", G.BannerText);
+            G.Grant(PowerUp.TimeBubble); G.Grant(PowerUp.RecallBeacon);
+            Assert.IsFalse(G.PressPowerKeyForTests(1)); Assert.IsFalse(G.PressPowerKeyForTests(2));
+            Assert.AreEqual(1, G.Stored(PowerUp.TimeBubble)); Assert.AreEqual(1, G.Stored(PowerUp.RecallBeacon));
             Assert.IsTrue(G.ChoiceOverlayVisible);
             Assert.AreEqual(MeteorDefenseController.EclipseSlow, Time.timeScale, 1e-3, "the game slows while the choice is open");
             Assert.IsNotNull(G.SafeChoiceButton);

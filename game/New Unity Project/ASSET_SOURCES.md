@@ -61,3 +61,4 @@ Procedural (no asset): background gradient and star dots (`GalaxyBackground`). `
 | `Resources/Music/music_game.ogg` (R10) | OpenGameArt "Exploration Theme" by CleytonKauffman, https://opengameart.org/content/exploration-theme | CC0 |
 | `Art/Sprites/VFX/vignette_edge.png` (S8 final-wave edge glow) | generated with PIL (white edge alpha ramp) | project-made |
 | `Audio/SFX/sfx_power.ogg` (S8b power-up pickup, 2026-11-30) | `kenney_sci-fi-sounds/Audio/forceField_000.ogg` | Kenney Sci-Fi Sounds, CC0 |
+| `Art/Sprites/Power/power_bubble.png`, `power_recall.png`, `power_guard.png`, `power_spark.png`, `power_shield.png` (S10 power slots, 2026-12-01) | `kenney_space-shooter-remastered/PNG/Power-ups/powerupBlue_star.png`, `star_gold.png`, `shield_gold.png`, `bolt_gold.png`, `powerupBlue_shield.png` | Kenney Space Shooter Remastered, CC0 |

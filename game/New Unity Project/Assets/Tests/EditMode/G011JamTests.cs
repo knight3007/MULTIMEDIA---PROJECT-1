@@ -21,7 +21,7 @@ namespace MP1.Tests
                 Assert.AreEqual(travel[i] * 1.3f, JamShots.TravelSeconds((Difficulty)i, true), 0.001f);
             }
             Assert.AreEqual(3, JamShots.MaxOnScreen);
-            Assert.AreEqual(3f, JamShots.JamSeconds);
+            Assert.AreEqual(1.5f, JamShots.JamSeconds);
         }
 
         [Test]

@@ -22,7 +22,7 @@ namespace MP1.Game
         {
             Kind = kind;
             Phase = kind == BossKind.CometWarden ? BossPhase.Passes : BossPhase.Nodes;
-            PassesLeft = kind == BossKind.CometWarden ? 3 : 0;
+            PassesLeft = kind == BossKind.CometWarden ? 4 : 0;
             NodesLeft = kind == BossKind.Leviathan ? 3 : 0;
             CoreWordsLeft = kind == BossKind.Leviathan ? 3 : 0;
         }
@@ -35,7 +35,7 @@ namespace MP1.Game
         void FinishPass()
         {
             if (--PassesLeft > 0) return;
-            Won = PassesHit == 3;
+            Won = PassesHit == 4;
             Phase = BossPhase.Defeated;
         }
 

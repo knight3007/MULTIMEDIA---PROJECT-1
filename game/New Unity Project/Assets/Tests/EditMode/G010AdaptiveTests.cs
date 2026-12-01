@@ -56,6 +56,24 @@ namespace MP1.Tests
         }
 
         [Test]
+        public void HighComboRaisesPressureSlowly()
+        {
+            var p = new AdaptivePressure(1.2);
+            for (int i = 0; i < 6; i++) p.Record(20 + i, true, 3.0);   // slow but accurate: no speed raise
+            p.Tick(30, 5);
+            Assert.AreEqual(1, p.Factor, 1e-6, "combo below 10 does nothing");
+            for (int i = 0; i < 6; i++) p.Record(50 + i, true, 3.0);
+            p.Tick(60, 12);
+            Assert.AreEqual(1.05, p.Factor, 1e-6);
+            for (int i = 0; i < 6; i++) p.Record(80 + i, true, 3.0);
+            p.Tick(90, 25);
+            Assert.AreEqual(1.15, p.Factor, 1e-6);
+            for (int i = 0; i < 6; i++) p.Record(110 + i, true, 3.0);
+            p.Tick(120, 30);
+            Assert.AreEqual(1.25, p.Factor, 1e-6, "capped");
+        }
+
+        [Test]
         public void MissesLowerToFloorAndRequestRelief()
         {
             var p = new AdaptivePressure(1.2);
@@ -110,7 +128,8 @@ namespace MP1.Tests
                 var r = new SessionRecord { pack_id = "pack", response_median_ms = 1200, response_p90_ms = 1700,
                     breaches = 2, assisted = 1, shield_breaks = 3, fragments = 4, pods_rescued = 5,
                     shield_blocks = 6, bosses_defeated = 1, events = new[] { "QuietOrbit", "Eclipse" },
-                    power_ups = new[] { "ShieldCell" }, pressure_min = 0.8f, pressure_max = 1.15f,
+                    power_ups = new[] { "ShieldCell" }, power_ups_used = new[] { "TimeBubble" }, power_ups_unused = 2,
+                    pressure_min = 0.8f, pressure_max = 1.15f,
                     pressure_end = 1.05f, slow_vocabulary = true, flash_level = 1 };
                 Assert.IsNull(LearningHistory.Append(r, path));
                 var read = LearningHistory.Read(path)[0];
@@ -119,6 +138,8 @@ namespace MP1.Tests
                     read.shield_breaks, read.fragments, read.pods_rescued, read.shield_blocks, read.bosses_defeated));
                 CollectionAssert.AreEqual(r.events, read.events);
                 CollectionAssert.AreEqual(r.power_ups, read.power_ups);
+                CollectionAssert.AreEqual(r.power_ups_used, read.power_ups_used);
+                Assert.AreEqual(2, read.power_ups_unused);
                 Assert.AreEqual((0.8f, 1.15f, 1.05f, true, 1),
                     (read.pressure_min, read.pressure_max, read.pressure_end, read.slow_vocabulary, read.flash_level));
                 File.AppendAllText(path, "{\"schema\":1,\"pack_id\":\"old\",\"correct\":2}\n");

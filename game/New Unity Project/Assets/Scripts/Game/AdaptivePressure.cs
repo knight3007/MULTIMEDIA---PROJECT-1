@@ -27,7 +27,8 @@ namespace MP1.Game
         void Trim(double now) => recent.RemoveAll(e => now - e.at > 30);
 
         /// <summary>Returns true when the current window needs relief.</summary>
-        public bool Tick(double now)
+        /// <param name="combo">Owner (2026-12-01): a long combo also raises the pressure slowly: +0.05 from combo 10, +0.10 from combo 20.</param>
+        public bool Tick(double now, int combo = 0)
         {
             if (now < nextCheck) return false;
             nextCheck = (Math.Floor(now / 30) + 1) * 30;
@@ -42,7 +43,12 @@ namespace MP1.Game
             bool relief = recent.Count > 0 && (correct / (double)recent.Count < 0.80 || misses20 >= 3);
             double next = Factor;
             if (relief) next = Math.Max(Min, Factor - 0.10);
-            else if (recent.Count >= 5 && correct / (double)recent.Count > 0.92 && Median(times) < fastSeconds) next = Math.Min(Max, Factor + 0.05);
+            else
+            {
+                double up = combo >= 20 ? 0.10 : combo >= 10 ? 0.05 : 0;
+                if (recent.Count >= 5 && correct / (double)recent.Count > 0.92 && Median(times) < fastSeconds) up = Math.Max(up, 0.05);
+                if (up > 0) next = Math.Min(Max, Factor + up);
+            }
             if (next != Factor)
             {
                 Factor = Math.Round(next, 2);

@@ -163,7 +163,7 @@ namespace MP1.Tests
         {
             var c = new GameConfig().WithDifficulty(Difficulty.Expert);
             string longWord = new string('a', 12);
-            Assert.AreEqual(c.FallSeconds(longWord), c.FallSeconds(longWord, 0), 1e-4);
+            Assert.AreEqual(c.FallSeconds(longWord) * GameConfig.FirstWaveFallFactor, c.FallSeconds(longWord, 0), 1e-4, "S10: the first wave is 15% faster");
             Assert.AreEqual((10f + 2.4f) / 1.21f, c.FallSeconds(longWord, 2), 1e-4, "allowance first, then 10% per wave");
             Assert.AreEqual(4f * 0.9025f, c.SpawnInterval(2), 1e-4);
             Assert.AreEqual(4, c.MaxConcurrent, "cap unchanged by waves");

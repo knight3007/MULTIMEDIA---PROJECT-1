@@ -27,6 +27,8 @@ namespace MP1.Game
         public int response_median_ms, response_p90_ms, breaches, assisted, shield_breaks, fragments, pods_rescued, shield_blocks, bosses_defeated;
         public int jam_shots_fired, jam_shots_killed, jams;
         public string[] events = Array.Empty<string>(), power_ups = Array.Empty<string>();
+        public string[] power_ups_used = Array.Empty<string>();
+        public int power_ups_unused;
         public float pressure_min = 1f, pressure_max = 1f, pressure_end = 1f;
         public bool slow_vocabulary;
         public int flash_level = 2;

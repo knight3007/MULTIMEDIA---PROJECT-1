@@ -24,16 +24,17 @@ namespace MP1.Tests
             {
                 var p = Plan(seed, 5);
                 Assert.AreEqual(RunEvent.None, p[0], "nothing in the first wave");
-                for (int w = 1; w < p.Count; w++) if (p[w] != RunEvent.None) Assert.AreNotEqual(p[w - 1], p[w], $"seed {seed}: no repeat");
-                Assert.LessOrEqual(p.Count(e => e == RunEvent.MeteorShower), 2);
-                Assert.LessOrEqual(p.Count(e => e == RunEvent.RescueBeacon), 2);
+                for (int w = 1; w < p.Count; w++) { Assert.AreNotEqual(RunEvent.None, p[w]); Assert.AreNotEqual(p[w - 1], p[w], $"seed {seed}: no repeat"); }
+                Assert.AreEqual(4, p.Count(e => e != RunEvent.None));
+                Assert.LessOrEqual(p.Count(e => e == RunEvent.MeteorShower), 3);
+                Assert.LessOrEqual(p.Count(e => e == RunEvent.RescueBeacon), 3);
                 Assert.LessOrEqual(p.Count(e => e == RunEvent.Eclipse), 1);
                 Assert.AreNotEqual(RunEvent.Eclipse, p[4], "never an Eclipse before the last wave");
                 Assert.AreNotEqual(RunEvent.Eclipse, p[1]);
                 foreach (var e in p) seen.Add(e);
             }
             CollectionAssert.IsSubsetOf(new[] { RunEvent.MeteorShower, RunEvent.RescueBeacon, RunEvent.Eclipse, RunEvent.None }, seen);
-            Assert.IsFalse(Plan(3, 3).Contains(RunEvent.Eclipse) && Plan(3, 3)[2] == RunEvent.Eclipse, "3-wave run: never in the last wave");
+            for (int seed = 0; seed < 400; seed++) Assert.AreNotEqual(RunEvent.Eclipse, Plan(seed, 3)[2], "3-wave run: never in the last wave");
         }
 
         [Test]
@@ -120,6 +121,23 @@ namespace MP1.Tests
         {
             Assert.IsFalse(new GameConfig().Events);
             foreach (Difficulty d in System.Enum.GetValues(typeof(Difficulty))) Assert.IsTrue(new GameConfig().WithDifficulty(d).Events);
+        }
+
+        [Test]
+        public void FasterFirstWaveOnlyInNonEasyPresets()
+        {
+            var plain = new GameConfig();
+            Assert.IsFalse(plain.FasterFirstWave);
+            foreach (Difficulty d in System.Enum.GetValues(typeof(Difficulty)))
+            {
+                var c = plain.WithDifficulty(d);
+                Assert.AreEqual(d != Difficulty.Easy, c.FasterFirstWave);
+                float factor = d == Difficulty.Easy ? 1f : 0.85f;
+                Assert.AreEqual(c.FallSeconds("planet") * factor, c.FallSeconds("planet", 0), 0.001f);
+                Assert.AreEqual(c.MinSpawnInterval * factor, c.SpawnInterval(0), 0.001f);
+                Assert.AreEqual(c.FallSeconds("planet") / c.WaveFallSpeedup, c.FallSeconds("planet", 1), 0.001f);
+                Assert.AreEqual(c.MinSpawnInterval * c.WaveSpawnFactor, c.SpawnInterval(1), 0.001f);
+            }
         }
     }
 }

@@ -1,6 +1,11 @@
 # Current tasks
 
-## R-004 S10 — Plan for 2026-12-01 (owner request 2026-11-30, NOT STARTED)
+## R-004 S10 — DONE 2026-12-01 (D-088, uncommitted)
+
+Owner decisions: first wave 15% faster; one random event per wave from wave 2; 4 slots; Shield Cell automatic; harder UFO with an escape penalty; pressure rises with long combos. Build `Builds/G011_S10_Win64` (replaces G011_S9, deleted). EditMode 223/223, PlayMode 109/109, bots win on all four difficulties. Next: owner playtest; commit only on the owner's instruction.
+
+Original plan (kept for reference):
+
 
 Owner asked on 2026-11-30 (in Vietnamese) for four changes, then for this plan to run the next day:
 1. Cut the jam time to 1.5 s.

@@ -1,5 +1,9 @@
 # Latest handoff — G-007 Gameplay Configuration, Difficulty & Answer Modes
 
+## R-004 S10 checkpoint (2026-12-01)
+
+2026-12-01, `feature/unity-g008-baseline` / `6940b03` + uncommitted: **R-004 S10 (D-088).** Jam 1.5 s, faster first wave, an event every wave from wave 2, stored power-ups on keys 1-4, a 4-pass UFO with an escape penalty, combo-driven pressure. Codex implemented from Claude's spec; Claude reviewed, added the owner's follow-ups and verified. Build `Builds/G011_S10_Win64`. Not committed.
+
 ## Difficulty ladder checkpoint (2026-11-30)
 
 2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **Difficulty ladder (D-087).** Normal is a little harder, Hard keeps three meteors on screen, Expert uses the old Hard numbers. Claude implemented and verified (tests, bots per difficulty). Build `Builds/G011_S9_Win64`. Not committed.

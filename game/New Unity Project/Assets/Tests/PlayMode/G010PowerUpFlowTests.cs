@@ -59,6 +59,10 @@ namespace MP1.Tests
             yield return Start(Cfg());
             yield return Until(() => G.Active.Count >= 1);
             G.Grant(PowerUp.TimeBubble);
+            Assert.AreEqual(1, G.Stored(PowerUp.TimeBubble));
+            Assert.IsFalse(G.BubbleActive);
+            Assert.IsTrue(G.PressPowerKeyForTests(1));
+            Assert.AreEqual(0, G.Stored(PowerUp.TimeBubble));
             yield return null;
             Assert.IsTrue(G.BubbleActive);
             Assert.IsTrue(G.BubbleOverlayVisible);
@@ -71,6 +75,18 @@ namespace MP1.Tests
             Assert.IsTrue(G.Active.All(m => Mathf.Approximately(m.SpeedScale, 1f)));
             Assert.IsFalse(G.BubbleOverlayVisible);
             Assert.AreEqual(0, G.ActivePowerChips);
+        }
+
+        [UnityTest]
+        public IEnumerator SlotsCapAtTwoAndGuardRefusesWhileArmed()
+        {
+            yield return Start(Cfg());
+            G.Grant(PowerUp.ComboGuard); G.Grant(PowerUp.ComboGuard); G.Grant(PowerUp.ComboGuard);
+            Assert.AreEqual(2, G.Stored(PowerUp.ComboGuard));
+            Assert.IsTrue(G.PressPowerKeyForTests(3));
+            Assert.AreEqual(1, G.Stored(PowerUp.ComboGuard));
+            Assert.IsFalse(G.PressPowerKeyForTests(3));
+            Assert.AreEqual(1, G.Stored(PowerUp.ComboGuard));
         }
 
         [UnityTest]
@@ -94,6 +110,7 @@ namespace MP1.Tests
             yield return Start(cfg);
             yield return Until(() => G.Active.Count(m => G.Session.IsShielded(m.Id)) >= 2);
             G.Grant(PowerUp.ChainSpark);
+            Assert.IsTrue(G.UsePower(PowerUp.ChainSpark));
             var a = G.Active.First(m => G.Session.IsShielded(m.Id));
             var b = G.Active.First(m => m != a && G.Session.IsShielded(m.Id));
             G.SelectTarget(a.Id);
@@ -114,6 +131,7 @@ namespace MP1.Tests
             G.ForceToLine(first);
             yield return Until(() => G.Session.Missed == 1);   // now weak in this run, and it echoes back
             G.Grant(PowerUp.RecallBeacon);
+            Assert.IsTrue(G.UsePower(PowerUp.RecallBeacon));
             Assert.AreEqual(MeteorDefenseController.RecallCharges, G.RecallLeft);
             float end = Time.realtimeSinceStartup + 15f;
             while (!G.Active.Any(m => m.Core.ItemId == weakId) && Time.realtimeSinceStartup < end)

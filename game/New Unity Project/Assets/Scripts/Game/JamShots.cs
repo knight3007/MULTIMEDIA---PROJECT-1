@@ -18,7 +18,7 @@ namespace MP1.Game
             if (clue == null && shot == '\0' && firstWave) line += " · mỗi chữ đúng = 1 phát bắn";
             return line + (jammed ? " · <color=#FF4FD8>NHIỄU</color>" : "");
         }
-        public const float JamSeconds = 3f;
+        public const float JamSeconds = 1.5f;
         const string English = "abcdefghijklmnopqrstuvwxyz";
         const string Japanese = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん";
 

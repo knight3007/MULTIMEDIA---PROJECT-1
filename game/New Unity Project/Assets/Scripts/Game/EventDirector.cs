@@ -4,15 +4,15 @@ using System.Collections.Generic;
 namespace MP1.Game
 {
     public enum RunEvent { None, QuietOrbit, MemoryEcho, MeteorShower, RescueBeacon, SupplyCache, Eclipse }
-    /// <summary>R-004 S4 (D-080) power-ups, applied at once when a pod is answered.</summary>
+    /// <summary>R-004 S4 (D-080) power-ups.</summary>
     public enum PowerUp { ShieldCell, TimeBubble, RecallBeacon, ComboGuard, ChainSpark }
 
     /// <summary>
     /// R-004 S3 (D-079): decides which run event happens when. Pure and seeded, so a logged seed reproduces a run.
-    /// Wave events (one per wave at most): Meteor Shower and Rescue Beacon start inside a wave, Eclipse is a choice at a
+    /// Wave events (one in every wave after the first): Meteor Shower and Rescue Beacon start inside a wave, Eclipse is a choice at a
     /// wave boundary. Reactive events: Quiet Orbit (recovery after misses or after a shower), Memory Echo (missed words
     /// come back with a cue), Supply Cache (after a shower). Rules: nothing in the first wave, never the same wave
-    /// event twice in a row, Shower and Beacon at most twice per run, Eclipse once and never in the last wave.
+    /// event twice in a row when another is available, Shower and Beacon at most three times per run, Eclipse once and never in the last wave.
     /// </summary>
     public sealed class EventDirector
     {
@@ -43,23 +43,24 @@ namespace MP1.Game
             History.Add(e);
         }
 
-        /// <summary>The event for a wave (0-based), chosen once when the wave starts. Weighted: Shower 3, Beacon 2, Eclipse 2, None 1.</summary>
+        /// <summary>The event for a wave (0-based), chosen once when the wave starts. Weighted: Shower 3, Beacon 2, Eclipse 2; wave 0 has none.</summary>
         public RunEvent PlanWave(int wave) => PlanWave(wave, false);
 
         public RunEvent PlanWave(int wave, bool bossBoundary = false)
         {
             if (wave <= 0) return lastWaveEvent = RunEvent.None;
-            var pool = new List<(RunEvent e, int w)> { (RunEvent.None, 1) };
-            if (lastWaveEvent != RunEvent.MeteorShower && Used(RunEvent.MeteorShower) < 2) pool.Add((RunEvent.MeteorShower, 3));
-            if (lastWaveEvent != RunEvent.RescueBeacon && Used(RunEvent.RescueBeacon) < 2) pool.Add((RunEvent.RescueBeacon, 2));
+            var pool = new List<(RunEvent e, int w)>();
+            if (lastWaveEvent != RunEvent.MeteorShower && Used(RunEvent.MeteorShower) < 3) pool.Add((RunEvent.MeteorShower, 3));
+            if (lastWaveEvent != RunEvent.RescueBeacon && Used(RunEvent.RescueBeacon) < 3) pool.Add((RunEvent.RescueBeacon, 2));
             if (!bossBoundary && wave >= 2 && wave < waveCount - 1 && Used(RunEvent.Eclipse) == 0 && lastWaveEvent != RunEvent.Eclipse) pool.Add((RunEvent.Eclipse, 2));
+            if (pool.Count == 0) pool.Add((lastWaveEvent == RunEvent.MeteorShower ? RunEvent.RescueBeacon : RunEvent.MeteorShower, 1));
             int total = 0;
             foreach (var p in pool) total += p.w;
             int roll = rng.Next(total);
             RunEvent pick = RunEvent.None;
             foreach (var p in pool) { if (roll < p.w) { pick = p.e; break; } roll -= p.w; }
             lastWaveEvent = pick;
-            if (pick != RunEvent.None) Record(pick);
+            Record(pick);
             return pick;
         }
 

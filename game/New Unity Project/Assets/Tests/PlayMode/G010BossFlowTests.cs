@@ -62,12 +62,12 @@ namespace MP1.Tests
         }
 
         [UnityTest]
-        public IEnumerator WardenThreeAnswersWinAndAwardBonus()
+        public IEnumerator WardenFourAnswersWinAndAwardBonus()
         {
             yield return Start(Cfg());
             G.StartBoss(BossKind.CometWarden);
             int score = G.Session.Score;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
             {
                 yield return Until(() => G.BossParts.Count == 1);
                 Assert.IsTrue(G.BossParts[0].BossPart);
@@ -89,6 +89,7 @@ namespace MP1.Tests
             yield return Until(() => G.Boss.PassesMissed == 1);
             Assert.AreEqual(hp, G.Session.Hp);
             Assert.AreEqual(missed + 1, G.Session.Missed);
+            Assert.IsTrue(G.JamActive, "an escaped UFO jams the screen (owner, 2026-12-01)");
         }
 
         [UnityTest]

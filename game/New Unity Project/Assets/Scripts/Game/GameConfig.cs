@@ -43,6 +43,8 @@ namespace MP1.Game
         public float WavePauseSeconds = 3f;
         public float WaveFallSpeedup = 1.1f;     // each wave falls 10% faster than the previous one
         public float WaveSpawnFactor = 0.95f;    // each wave's minimum spawn interval is 5% shorter
+        public const float FirstWaveFallFactor = 0.85f, FirstWaveSpawnFactor = 0.85f;
+        public bool FasterFirstWave;
         public int EchoSpacing = 4;              // R-004 S1 (D-076): a missed word comes back after at least this many other spawns
         // R-004 S2 (D-078): chance that a spawn is Shielded or a Splitter, and the first 0-based wave each may appear in.
         public float ShieldChance, SplitChance;
@@ -71,6 +73,7 @@ namespace MP1.Game
             var c = Clone();
             c.Difficulty = d;
             c.Adaptive = d != Difficulty.Easy;
+            c.FasterFirstWave = d != Difficulty.Easy;
             switch (d)
             {
                 case Difficulty.Easy: c.Set(5, 18f, 7f, 2, 0.25f, 1f, 3); break;
@@ -111,10 +114,10 @@ namespace MP1.Game
             return BaseFallSeconds + extra;
         }
 
-        /// <summary>Wave modifier after the long-word allowance (spec §5): wave 0 is the base, each later wave 10% faster.</summary>
-        public float FallSeconds(string term, int wave) => FallSeconds(term) / (float)Math.Pow(WaveFallSpeedup, Math.Max(0, wave));
+        /// <summary>Wave modifier after the long-word allowance: non-Easy presets start 15% faster, later waves scale from base.</summary>
+        public float FallSeconds(string term, int wave) => FallSeconds(term) / (float)Math.Pow(WaveFallSpeedup, Math.Max(0, wave)) * (wave == 0 && FasterFirstWave ? FirstWaveFallFactor : 1f);
 
-        public float SpawnInterval(int wave) => MinSpawnInterval * (float)Math.Pow(WaveSpawnFactor, Math.Max(0, wave));
+        public float SpawnInterval(int wave) => MinSpawnInterval * (float)Math.Pow(WaveSpawnFactor, Math.Max(0, wave)) * (wave == 0 && FasterFirstWave ? FirstWaveSpawnFactor : 1f);
 
         /// <summary>D-075 combo tiers: 5, 10 and 20 consecutive correct answers start tiers 1-3.</summary>
         public static readonly int[] ComboTierStarts = { 0, 5, 10, 20 };

@@ -5,6 +5,25 @@ namespace MP1.Game
     public enum SessionState { Ready, Playing, Paused, Victory, GameOver, Abandoned }
     public enum MeteorState { Active, Destroyed, Breached, Aborted }
 
+    public sealed class PowerSlots
+    {
+        readonly int[] counts = new int[5];
+        public const int MaxStored = 2;
+        public int Stored(PowerUp p) => p >= PowerUp.TimeBubble && p <= PowerUp.ChainSpark ? counts[(int)p] : 0;
+        public bool Store(PowerUp p)
+        {
+            if (p < PowerUp.TimeBubble || p > PowerUp.ChainSpark || Stored(p) >= MaxStored) return false;
+            counts[(int)p]++;
+            return true;
+        }
+        public bool Spend(PowerUp p)
+        {
+            if (Stored(p) == 0) return false;
+            counts[(int)p]--;
+            return true;
+        }
+    }
+
     /// <summary>Per-item outcome across the whole session (an item can appear in several waves).</summary>
     public sealed class ItemRecord
     {
