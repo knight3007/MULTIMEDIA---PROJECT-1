@@ -4,7 +4,7 @@
 
 ## 1. Tải về
 
-Tải file `WordOrbit_Windows.zip` ở trang **[Releases](https://github.com/knight3007/MULTIMEDIA---PROJECT-1/releases)** (mục *Assets* của bản mới nhất).
+**[⬇ Tải WordOrbit_Windows.zip](https://github.com/knight3007/MULTIMEDIA---PROJECT-1/raw/main/release/WordOrbit_Windows.zip)** (khoảng 87 MB). File nằm ở thư mục [`release/`](../release/) của repo.
 
 **Yêu cầu máy**
 
@@ -15,8 +15,8 @@ Tải file `WordOrbit_Windows.zip` ở trang **[Releases](https://github.com/kni
 
 ## 2. Cài đặt
 
-1. Giải nén `WordOrbit_Windows.zip` vào một thư mục bất kỳ, ví dụ `D:\Games\WordOrbit`.
-2. Mở `WordOrbit.exe`.
+1. Giải nén `WordOrbit_Windows.zip` vào một thư mục bất kỳ, ví dụ `D:\Games`. Sẽ có thư mục `WordOrbit`.
+2. Mở `WordOrbit\WordOrbit.exe`.
 3. Nếu Windows hiện "Windows protected your PC", chọn **More info → Run anyway**. Game chưa được ký số nên Windows cảnh báo lần đầu.
 
 Không cần cài thêm gì để học và chơi. Lần đầu mở Thư viện, game tự giải nén **2 bộ từ cơ bản** có sẵn (41 từ: đồ vật, thiên nhiên, cảm xúc, tính chất, con vật, hoạt động), nên có thể học ngay. Bản phát hành công khai không kèm hình minh họa vì chưa rõ bản quyền; các từ vẫn có nghĩa và phát âm đầy đủ.
