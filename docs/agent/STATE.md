@@ -1,6 +1,8 @@
 # Current state
 
-- 2026-12-02, `feature/unity-g008-baseline` / `82672dc` + uncommitted: **v3.4 applied (D-094).** Guard and hard-word table are wired into the runner. Live 20 words: 20/20 usable, 353 s total, Học ngay 238 s. Python 264/264. Docker stopped. Not committed.
+- 2026-12-02, `feature/unity-g008-baseline` / `8f98dd2` + uncommitted docs: **E2E v3.4 headless passed.** 21 words, 21/21 images and ready, 268 s total, Học ngay 148 s (10 table words skip Qwen). Unity UI not checked by the agent; build `Builds/G012_V34_Win64`. Docker stopped.
+
+- 2026-12-02, `feature/unity-g008-baseline` / `8f98dd2`: **v3.4 applied (D-094).** Guard and hard-word table are wired into the runner. Live 20 words: 20/20 usable, 353 s total, Học ngay 238 s. Python 264/264. Docker stopped. Committed `8f98dd2`.
 
 - 2026-12-02, `feature/unity-g008-baseline` / `fcfa16c` (committed): **D-092 and D-093 done (owner requests).**
   - D-092: a word without an image stays in the pack and the game (marker `extensions.image_missing_v1`, image checks `unknown`).
