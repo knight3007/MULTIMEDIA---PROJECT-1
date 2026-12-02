@@ -85,7 +85,7 @@ Pending: owner visual review of the new background density and Back button; manu
 
 ## G-003 checkpoint (2026-11-27): IMPLEMENTED, OWNER_VERIFICATION_REQUIRED
 
-Owner authorized G-003 on 2026-11-27. Unity project reused in place at `game/New Unity Project/` (existing empty project; `game/unity/` not created; nothing overwritten). Unity 6000.6.10f1, Editor `E:/unity engin/6000.6.10f1/Editor/Unity.exe`, Built-in Render Pipeline, Gamma, Mono, legacy Input Manager (Editor warns it is marked for deprecation; Input System migration is a later decision). Packages added: `com.unity.ugui` 2.6.0 (uGUI + TextMeshPro), `com.unity.test-framework` 1.8.0, plus `com.unity.pipeline` 1.0.1 from UNITY-SETUP-001. Hardware seen by Unity: i5-10300H, 16 GB, GTX 1650 (D3D12).
+Owner authorized G-003 on 2026-11-27. Unity project reused in place at `game/New Unity Project/` (existing empty project; `game/unity/` not created; nothing overwritten). Unity 6000.6.10f1, Editor `<Unity 6000.6.10f1 install>/Editor/Unity.exe`, Built-in Render Pipeline, Gamma, Mono, legacy Input Manager (Editor warns it is marked for deprecation; Input System migration is a later decision). Packages added: `com.unity.ugui` 2.6.0 (uGUI + TextMeshPro), `com.unity.test-framework` 1.8.0, plus `com.unity.pipeline` 1.0.1 from UNITY-SETUP-001. Hardware seen by Unity: i5-10300H, 16 GB, GTX 1650 (D3D12).
 
 Implemented (all provisional; Option A visuals not approved):
 - G-003.2 structure: Assets/Art, Audio, Fonts, Materials, Prefabs, Scenes, Scripts, Tests, Editor; project `.gitignore`; TMP Essential Resources imported.

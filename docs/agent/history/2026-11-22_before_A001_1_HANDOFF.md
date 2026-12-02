@@ -12,11 +12,11 @@ Updated 2026-11-22T10:51:38+07:00. DISK-002 / DONE, Codex root, main/936d9fd. Re
 
 # Prior handoff — C: drive maintenance
 
-Updated 2026-11-22T10:45:34+07:00. DISK-001 / DONE, Codex root, main/936d9fd. C: free space rose from 0.80 to 6.87 GiB after deleting 155 NVIDIA DXCache files older than 30 days (6.17 GiB) and the old `C:/Users/dotha/AppData/Local/Temp/7zA3548848` installer extraction (334.5 MiB). Verified deletion and remaining DXCache 0.75 GiB/27 files. Hugging Face models, Codex runtimes, Claude data, Notion pending update and current VS Code installer were left intact. No repository source/data or application behavior changed. No maintenance follow-up is required; A-001 remains NEEDS_REVIEW and B-002 paused. This note closes the maintenance write claim.
+Updated 2026-11-22T10:45:34+07:00. DISK-001 / DONE, Codex root, main/936d9fd. C: free space rose from 0.80 to 6.87 GiB after deleting 155 NVIDIA DXCache files older than 30 days (6.17 GiB) and the old `%USERPROFILE%/AppData/Local/Temp/7zA3548848` installer extraction (334.5 MiB). Verified deletion and remaining DXCache 0.75 GiB/27 files. Hugging Face models, Codex runtimes, Claude data, Notion pending update and current VS Code installer were left intact. No repository source/data or application behavior changed. No maintenance follow-up is required; A-001 remains NEEDS_REVIEW and B-002 paused. This note closes the maintenance write claim.
 
 # Prior handoff — A-001 first quality round
 
-Updated 2026-11-22T10:22:46+07:00. Codex root, D:/MULTIMEDIA - PROJECT 1, main, HEAD 936d9fdd27810e50a144fb6399e647b1ba18c371. A-001 initial comprehensive package complete, task NEEDS_REVIEW for final human query/image quality; no active write claim remains. B-002/Web Game is paused; no automatic A-002 transition.
+Updated 2026-11-22T10:22:46+07:00. Codex root, <repo>, main, HEAD 936d9fdd27810e50a144fb6399e647b1ba18c371. A-001 initial comprehensive package complete, task NEEDS_REVIEW for final human query/image quality; no active write claim remains. B-002/Web Game is paused; no automatic A-002 transition.
 
 ## Scope and owner steering
 

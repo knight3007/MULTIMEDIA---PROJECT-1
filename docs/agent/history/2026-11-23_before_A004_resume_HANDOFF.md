@@ -1,6 +1,6 @@
 # Latest handoff — A-004 partial run
 
-Updated 2026-11-23 (Asia/Saigon) by Codex root. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No active write claim, commit or push. Previous B-003.1 handoff: [archive](history/2026-11-23_before_A004_HANDOFF.md).
+Updated 2026-11-23 (Asia/Saigon) by Codex root. Repo `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No active write claim, commit or push. Previous B-003.1 handoff: [archive](history/2026-11-23_before_A004_HANDOFF.md).
 
 ## Result and stop reason
 

@@ -1,6 +1,6 @@
 # Latest handoff — G-002.1 planning drafts
 
-Updated 2026-11-26 (Asia/Saigon) by Codex root. Repository `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `57b6ccb09d25945eb4301f41af2342eb37ea2bda`. The working tree had unrelated pre-existing edits and an untracked `game/background/` at task start; these were not touched. No active write claim. Previous PUSH-001 handoff is preserved in [history](history/2026-11-26_before_G002_1_HANDOFF.md).
+Updated 2026-11-26 (Asia/Saigon) by Codex root. Repository `<repo>`, branch `main`, HEAD `57b6ccb09d25945eb4301f41af2342eb37ea2bda`. The working tree had unrelated pre-existing edits and an untracked `game/background/` at task start; these were not touched. No active write claim. Previous PUSH-001 handoff is preserved in [history](history/2026-11-26_before_G002_1_HANDOFF.md).
 
 ## Status: G-002.1 DRAFT, ready for owner review
 

@@ -1,6 +1,6 @@
 # Latest handoff — A-003.2 selective image repair
 
-Updated 2026-11-23 (Asia/Saigon) by Codex root. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No commit/push and no active write claim. Previous handoff archived at [2026-11-23_before_A003_2_HANDOFF.md](history/2026-11-23_before_A003_2_HANDOFF.md).
+Updated 2026-11-23 (Asia/Saigon) by Codex root. Repo `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No commit/push and no active write claim. Previous handoff archived at [2026-11-23_before_A003_2_HANDOFF.md](history/2026-11-23_before_A003_2_HANDOFF.md).
 
 ## Status
 

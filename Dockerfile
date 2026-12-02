@@ -16,6 +16,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
     && rm -rf /var/lib/apt/lists/*
 
 COPY ["collect data script/", "/app/collect data script/"]
-COPY ["kaggle_batch/", "/app/kaggle_batch/"]
 
 ENTRYPOINT ["python", "-u", "/app/collect data script/docker_pipeline.py"]

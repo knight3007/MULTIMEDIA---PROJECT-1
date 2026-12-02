@@ -1,6 +1,6 @@
 # Latest handoff — B-001
 
-Updated 2026-11-22T10:00:32+07:00. Completed by Codex root on `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`, root `D:/MULTIMEDIA - PROJECT 1`. B-001 is DONE for contract/fixture design; no active file/task claim remains. A-001/A-002 were not performed; B-002 remains blocked pending implementation instruction and selections.
+Updated 2026-11-22T10:00:32+07:00. Completed by Codex root on `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`, root `<repo>`. B-001 is DONE for contract/fixture design; no active file/task claim remains. A-001/A-002 were not performed; B-002 remains blocked pending implementation instruction and selections.
 
 ## Completed and changed files
 

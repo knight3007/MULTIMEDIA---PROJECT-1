@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository prepares vocabulary and media for a planned learning game. The owner prefers Unity Desktop 2D; the draft product design is in `docs/game/GDD_v0.1.md`. `game/` holds a protected historical background concept, not a runnable application. The working Python pipeline lives in `collect data script/`: collectors, query generation, validation, dataset building, and adjacent `test_*.py` files. `kaggle_batch/` contains the batch runner and its `tests/`. Source vocabulary and review decisions live in `data/vocabulary/`; collected images, audio, and query data live under `data/`. Use `docs/` for contracts and architecture notes, `reports/` for experiment results, and `tasks/` for work plans.
+Word Orbit is a Unity Desktop 2D vocabulary game (`game/New Unity Project/`) plus a Python/Docker pipeline that turns an Excel word list into a Content Pack with images and EN/JA audio (`collect data script/`, `Dockerfile`, `compose.yaml`). Product design drafts are in `docs/game/`. Source vocabulary and review decisions live in `data/vocabulary/`. Use `docs/` for contracts and architecture notes and `reports/` for the few evidence files the pipeline still reads. Experiment, Kaggle and staging tooling was removed on 2026-12-02 (see git history).
 
 ## Build, Test, and Development Commands
 
@@ -12,12 +12,10 @@ Run these from the repository root in PowerShell:
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m unittest discover -s "collect data script" -p "test_*.py"
-.\.venv\Scripts\python.exe -m unittest discover -s kaggle_batch/tests -p "test_*.py"
 .\.venv\Scripts\python.exe "collect data script\validate_vocabulary.py"
-.\.venv\Scripts\python.exe "collect data script\dataset_builder.py"
 ```
 
-The two `unittest` commands run the offline regression suites; validation checks vocabulary data, and the builder regenerates `data/vocabulary/unified_dataset_v1.json`. Install `requirements-audio.txt` only for audio work. There is no frontend build or dev server yet. Collector entry points support `--help`; collection may use network services, local models, or Windows audio facilities.
+The `unittest` command runs the offline regression suite; validation checks vocabulary data. Install `requirements-audio.txt` only for audio work. There is no frontend build or dev server yet. Collector entry points support `--help`; collection may use network services, local models, or Windows audio facilities.
 
 ## Coding Style & Naming Conventions
 
@@ -25,7 +23,7 @@ Follow the existing Python style: four-space indentation, `snake_case` modules/f
 
 ## Testing Guidelines
 
-Add focused `unittest` cases named `test_*.py` next to collector code or in `kaggle_batch/tests/`. Mock external services and use temporary directories for filesystem tests. Run the relevant suite before a pull request. No coverage threshold is configured.
+Add focused `unittest` cases named `test_*.py` next to the pipeline code. Mock external services and use temporary directories for filesystem tests. Run the relevant suite before a pull request. No coverage threshold is configured.
 
 ## Commits & Pull Requests
 

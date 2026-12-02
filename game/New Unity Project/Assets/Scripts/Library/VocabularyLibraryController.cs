@@ -155,8 +155,11 @@ namespace MP1.Library
             ClearRows();
             var roots = SearchRoots();
             string auto = DevArgs.Get(DevCommandLine.Args, "-g004Pack");
+            string starterSource = Application.isEditor ? null : StarterPacks.Source, userPacks = roots[0];   // editor and tests keep the dev library as is
             scan = Task.Run(() =>
             {
+                try { int n = starterSource == null ? 0 : StarterPacks.Install(starterSource, userPacks); if (n > 0) Debug.Log($"STARTER_PACKS installed={n}"); }
+                catch (System.Exception e) { Debug.LogWarning("STARTER_PACKS failed: " + e.Message); }   // the Library still opens
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var manifests = PackDiscovery.Find(roots);
                 if (auto != null && PackDiscovery.ResolveUserPath(auto) is string a && !manifests.Contains(a)) manifests.Insert(0, a);
@@ -532,7 +535,13 @@ namespace MP1.Library
             jobTarget = fraction;
         }
 
-        static string Short(Entry e) => e.Load.Pack != null ? $"{e.Load.Pack.PackId.Substring(0, 13)}… v{e.Load.Pack.PackVersion}" : Path.GetFileName(Path.GetDirectoryName(e.ManifestPath));
+        static string Short(Entry e)
+        {
+            string folder = Path.GetFileName(Path.GetDirectoryName(e.ManifestPath));
+            // A named folder (starter packs, packs a player dropped in) is the name; pipeline folders are content_pack*.
+            if (e.Load.Pack == null || !folder.StartsWith("content_pack", System.StringComparison.OrdinalIgnoreCase)) return folder;
+            return $"{e.Load.Pack.PackId.Substring(0, 13)}… v{e.Load.Pack.PackVersion}";
+        }
 
         public static string DisplayName(Entry e, List<ImportJob> jobs, string outputRoot)
         {

@@ -1,6 +1,6 @@
 # Latest handoff — R-001 final multimedia gallery
 
-Updated 2026-11-24 (Asia/Saigon) by Codex root. Repository `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit or push; no active write claim after this checkpoint. Prior handoff: [history/2026-11-24_before_R001_HANDOFF.md](history/2026-11-24_before_R001_HANDOFF.md).
+Updated 2026-11-24 (Asia/Saigon) by Codex root. Repository `<repo>`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit or push; no active write claim after this checkpoint. Prior handoff: [history/2026-11-24_before_R001_HANDOFF.md](history/2026-11-24_before_R001_HANDOFF.md).
 
 ## R-001 status: DONE
 
@@ -15,7 +15,7 @@ Browser opened the localhost HTTP page successfully: initial 100-list/count dash
 From the run directory, serve over HTTP:
 
 ```powershell
-& 'D:\MULTIMEDIA - PROJECT 1\.venv\Scripts\python.exe' -m http.server 8765 --bind 127.0.0.1
+& '<repo>\.venv\Scripts\python.exe' -m http.server 8765 --bind 127.0.0.1
 ```
 
 Open `http://127.0.0.1:8765/final_review_gallery.html` in Chrome or Edge. The server was started in this session (unified exec session 33720); if it is no longer running, restart with the command above. Do not open the file directly via `file://`.

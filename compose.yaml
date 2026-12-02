@@ -18,9 +18,12 @@ x-pipeline: &pipeline
     - type: bind
       source: ${OUTPUT_DIR:-./docker-output}
       target: /app/reports/EXCEL_FULL_PIPELINE_FINAL
-    # Named volume (Linux filesystem inside Docker): model loads are ~3x faster than a Windows bind mount (G-009-PERF).
-    - type: volume
-      source: model-cache
+    # Model cache (Qwen + SigLIP, ~8 GB). Default: named volume on Docker's Linux filesystem, model loads ~3x faster
+    # than a Windows folder (G-009-PERF). To keep the models in a folder of your choice, set in .env:
+    #   MODEL_CACHE_TYPE=bind
+    #   MODEL_CACHE_DIR=D:/WordOrbitModels
+    - type: ${MODEL_CACHE_TYPE:-volume}
+      source: ${MODEL_CACHE_DIR:-model-cache}
       target: /root/.cache/huggingface
     - type: bind
       source: ./data
@@ -33,14 +36,6 @@ x-pipeline: &pipeline
     - type: bind
       source: ./tests/fixtures
       target: /app/tests/fixtures
-      read_only: true
-    - type: bind
-      source: ./batch_inputs
-      target: /app/batch_inputs
-      read_only: true
-    - type: bind
-      source: ./.github
-      target: /app/.github
       read_only: true
     - type: bind
       source: ./reports

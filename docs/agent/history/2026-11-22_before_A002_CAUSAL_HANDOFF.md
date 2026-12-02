@@ -1,6 +1,6 @@
 # Latest handoff — A-002-PILOT icon search (20 IDs)
 
-Updated 2026-11-22T12:45+07:00 by the Claude Code session that took over from Codex root. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
+Updated 2026-11-22T12:45+07:00 by the Claude Code session that took over from Codex root. Repo `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
 
 - **Status**: A-002-PILOT is NEEDS_REVIEW. The automated stages are done and the human A/B review is pending.
 - **Write claims**: none active.

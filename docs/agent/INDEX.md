@@ -6,7 +6,7 @@ Start: [AGENTS.md](../../AGENTS.md) → [STATE](STATE.md) → [TASKS](TASKS.md) 
 
 Current user instruction → confirmed decisions → [scope adjustment](../../reports/phase0_quality_review/00_scope_adjustment.md) and [revised roadmap](../../reports/phase0_quality_review/01_revised_roadmap.md) → task-specific evidence. Architecture reassessment reports are historical proposals where superseded. Source/Git determine actual implementation. If a checkpoint disagrees with Git, inspect relevant changes before proceeding; do not silently overwrite other work.
 
-[PROJECT_CONTEXT.md](../../PROJECT_CONTEXT.md) is an older broad snapshot (including obsolete SAPI/500-row descriptions); [CODEX_PROGRESS.md](../../CODEX_PROGRESS.md) is historical execution evidence. [tasks/plan.md](../../tasks/plan.md) and [tasks/todo.md](../../tasks/todo.md) describe the completed DDG change. Keep all; add future current tasks/checkpoints here, not competing live lists in those files. Research schedules are ideas, not authorization. The original AGENTS guide is preserved in [history](history/2026-11-22_AGENTS_before_context.md).
+Older root notes (`PROJECT_CONTEXT.md`, `CODEX_PROGRESS.md`, `progress.md`, `tasks/`) were removed on 2026-12-02; they remain in git history.
 
 ## Read by task
 

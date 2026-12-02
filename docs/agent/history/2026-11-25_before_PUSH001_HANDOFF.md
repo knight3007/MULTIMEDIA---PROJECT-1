@@ -1,6 +1,6 @@
 # Latest handoff — G-001 documentation and protected background migration
 
-Updated 2026-11-25 (Asia/Saigon) by Codex root. Repository `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit/push or active write claim. The preceding Docker relocation handoff is preserved in [history](history/2026-11-25_before_G001_HANDOFF.md).
+Updated 2026-11-25 (Asia/Saigon) by Codex root. Repository `<repo>`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit/push or active write claim. The preceding Docker relocation handoff is preserved in [history](history/2026-11-25_before_G001_HANDOFF.md).
 
 ## Status: G-001 execution DONE; GDD v0.1 DRAFT
 

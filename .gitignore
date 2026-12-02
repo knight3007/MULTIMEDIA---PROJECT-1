@@ -68,3 +68,13 @@ docker-model-cache/
 data/audio/jp/*.mp3
 data/audio/jp/*.wav
 data/audio/jp/_metadata/*.json
+schedule/
+
+# Local-only: agent settings, private pipeline output, owner source assets, machine paths
+.claude/
+reports/EXCEL_15_SMOKE/
+reports/EXCEL_FULL_PIPELINE_FINAL/
+reports/image_pipeline_experiments/A004R_OWNER_FOLLOWUP_100/review_gallery.html
+game/UXUI/
+game/background/*.jfif
+game/New Unity Project/Tools/*.local.txt

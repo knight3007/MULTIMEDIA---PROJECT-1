@@ -1,6 +1,6 @@
 # A-002-PILOT verification — icon search on 20 items
 
-Date: 2026-11-22. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No commit or push.
+Date: 2026-11-22. Repo `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No commit or push.
 
 ## Takeover reconstruction
 

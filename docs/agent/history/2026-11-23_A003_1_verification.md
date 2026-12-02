@@ -1,6 +1,6 @@
 # A-003.1 verification — 2026-11-23
 
-- Task: A-003.1 human feedback consolidation and offline SigLIP ranking diagnosis. Status: DONE for diagnostic/report scope; no production integration. Owner: Codex root, `D:/MULTIMEDIA - PROJECT 1`, `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
+- Task: A-003.1 human feedback consolidation and offline SigLIP ranking diagnosis. Status: DONE for diagnostic/report scope; no production integration. Owner: Codex root, `<repo>`, `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
 - Write scope: `reports/image_pipeline_experiments/A003_RANKING_DIAGNOSIS/` and `docs/agent/{STATE,TASKS,HANDOFF}.md` plus this verification note and archived prior handoff. No overlap with active owner; no other active write claim was recorded.
 - Feedback: 7 exact `OWNER_CHAT_FEEDBACK` statements; exactly 4 explicit preferences (`hungry` and `buy` ICON_BETTER, `eat` ORIGINAL_BETTER, `sometimes` BOTH_BAD); receive/book/house have null preference; five other A-003 items are unreviewed. `sometimes` confirmed as vocab-000083 in frozen sample and canonical dataset. No 12-item JSON export claimed.
 - Candidate check: 89 recorded search candidates across 14 arms, 82 downloaded/scored; all 82 raw and gallery JPEG paths match A-003 recorded SHA-256. Seven contact sheets were visually inspected. Source `retrieval_results.json` SHA-256 `adc173f4d2885e0cf1daca361543bb3246b6a19e8fa2707a0f8463b201e7f35d`; original gallery SHA-256 `225f1151b27ca89551582e19116a679ab3fd3bfbf619067863d5203cdb0a4df3`.

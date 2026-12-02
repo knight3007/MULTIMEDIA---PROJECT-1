@@ -1,6 +1,6 @@
 # Latest handoff — Excel dual-mode private run
 
-Updated 2026-11-24 by Codex root. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit or push. **Write claims:** none after this checkpoint. Previous handoff: `history/2026-11-24_before_EXCEL_DUAL_HANDOFF.md`.
+Updated 2026-11-24 by Codex root. Repo `<repo>`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit or push. **Write claims:** none after this checkpoint. Previous handoff: `history/2026-11-24_before_EXCEL_DUAL_HANDOFF.md`.
 
 ## B-003.2 status: PARTIAL pending direct gallery review
 

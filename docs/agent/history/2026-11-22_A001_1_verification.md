@@ -1,6 +1,6 @@
 # A-001.1 verification checkpoint
 
-Date 2026-11-22T11:58:44+07:00, Asia/Saigon. Task A-001.1 preparation DONE; parent A-001 NEEDS_REVIEW. Root `D:/MULTIMEDIA - PROJECT 1`; branch `main`; HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No active task ownership after this checkpoint.
+Date 2026-11-22T11:58:44+07:00, Asia/Saigon. Task A-001.1 preparation DONE; parent A-001 NEEDS_REVIEW. Root `<repo>`; branch `main`; HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. No active task ownership after this checkpoint.
 
 ## Changed files
 

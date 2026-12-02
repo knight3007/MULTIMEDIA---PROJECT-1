@@ -1,6 +1,6 @@
 # Latest handoff — DOCKER-001 packaging and verification
 
-Updated 2026-11-25 (Asia/Saigon) by Codex root. Repository `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit/push and no active write claim. Previous handoff: [history/2026-11-25_before_DOCKER001_HANDOFF.md](history/2026-11-25_before_DOCKER001_HANDOFF.md).
+Updated 2026-11-25 (Asia/Saigon) by Codex root. Repository `<repo>`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit/push and no active write claim. Previous handoff: [history/2026-11-25_before_DOCKER001_HANDOFF.md](history/2026-11-25_before_DOCKER001_HANDOFF.md).
 
 ## Status: DOCKER-001 DONE
 

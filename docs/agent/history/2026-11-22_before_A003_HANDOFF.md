@@ -1,6 +1,6 @@
 # Latest handoff — A-002-CAUSAL "because" pilot
 
-Updated 2026-11-22T13:10+07:00 by the Claude Code session. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
+Updated 2026-11-22T13:10+07:00 by the Claude Code session. Repo `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
 
 - **Status**: A-002-CAUSAL is DONE for the pilot scope (owner chose V3-01).
 - **Write claims**: none active.

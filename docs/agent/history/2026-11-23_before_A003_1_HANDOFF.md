@@ -1,6 +1,6 @@
 # Latest handoff — A-003 conditional image search
 
-Updated 2026-11-22T14:15+07:00 by the Claude Code session. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
+Updated 2026-11-22T14:15+07:00 by the Claude Code session. Repo `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
 
 - **Status**: A-003 is NEEDS_REVIEW (automated stages done, human review 0/12).
 - **Write claims**: none active.

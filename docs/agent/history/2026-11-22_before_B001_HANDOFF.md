@@ -1,6 +1,6 @@
 # Latest handoff — CTX-001
 
-Updated 2026-11-22T09:49:20+07:00. Completed by Codex root; `D:/MULTIMEDIA - PROJECT 1`, `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. CTX-001 is DONE after documentation verification and fresh-agent dry run. No active task/write claim remains; no A/B work is in progress or assigned.
+Updated 2026-11-22T09:49:20+07:00. Completed by Codex root; `<repo>`, `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. CTX-001 is DONE after documentation verification and fresh-agent dry run. No active task/write claim remains; no A/B work is in progress or assigned.
 
 ## Work and changed files
 

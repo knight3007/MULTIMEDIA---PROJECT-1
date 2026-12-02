@@ -2,9 +2,9 @@
 
 ## SKILL-ZIP-001 checkpoint (2026-11-26)
 
-User-requested export completed: `C:/Users/dotha/Downloads/skills-export-2026-11-26.zip` contains 118 installed skill directories with source namespaces and `manifest.json`; 765 ZIP entries, 31,071,000 bytes. CRC check passed, and source/destination SHA-256 both equal `E91C8668FDBE54BD1705EE934C26AC854E80AFEA8920C31AB806EEB25D51392A`. No project implementation or media changed. The earlier gameplay handoff and its owner-review gates remain below. No active write claim or next action for this export.
+User-requested export completed: `%USERPROFILE%/Downloads/skills-export-2026-11-26.zip` contains 118 installed skill directories with source namespaces and `manifest.json`; 765 ZIP entries, 31,071,000 bytes. CRC check passed, and source/destination SHA-256 both equal `E91C8668FDBE54BD1705EE934C26AC854E80AFEA8920C31AB806EEB25D51392A`. No project implementation or media changed. The earlier gameplay handoff and its owner-review gates remain below. No active write claim or next action for this export.
 
-Updated 2026-11-26 (Asia/Saigon) by Codex root. Repository `D:/MULTIMEDIA - PROJECT 1`, `main`/`57b6ccb09d25945eb4301f41af2342eb37ea2bda`. Pre-existing unrelated tracked edits and untracked media remain. The prior G-002 handoff is preserved in [history](history/2026-11-26_before_GAMEPLAY_SPEC_HANDOFF.md). No active write claim, commit or push.
+Updated 2026-11-26 (Asia/Saigon) by Codex root. Repository `<repo>`, `main`/`57b6ccb09d25945eb4301f41af2342eb37ea2bda`. Pre-existing unrelated tracked edits and untracked media remain. The prior G-002 handoff is preserved in [history](history/2026-11-26_before_GAMEPLAY_SPEC_HANDOFF.md). No active write claim, commit or push.
 
 ## Status and scope
 

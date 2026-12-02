@@ -54,7 +54,7 @@ The largest files are `NotoSans-Regular SDF.asset` (6.61 MB) and the two Noto Sa
 
 - **Secrets:** none found. `ProjectSettings.asset` contains empty `ps4NPTitleSecret`/`metroCertificatePassword` fields (Unity defaults). Unity Services are off (`UnityConnectSettings` `m_Enabled: 0`), `cloudProjectId` and `organizationId` are empty, and `productGUID` is a normal project identifier. Outside the Unity project, `Kaggle_Qwen3_4B_Cloudflare_Quick_Tunnel_V4.ipynb` has 56 token/secret-like lines: **do not commit it** without the owner's review. `.claude/launch.json` is local tooling.
 - **Machine-specific paths:**
-  - `Tools/headless.ps1` defaulted to `E:\unity engin\6000.6.10f1\Editor\Unity.exe`. It now reads the `UNITY_EDITOR_EXE` override first; the default stays for the owner's machine.
+  - `Tools/headless.ps1` defaulted to `<Unity 6000.6.10f1 install>\Editor\Unity.exe`. It now reads the `UNITY_EDITOR_EXE` override first; the default stays for the owner's machine.
   - The test strings `D:/repo/...` and `C:/Windows/...` are deliberate negative or fixture cases, not dependencies.
 - **Packages:** all come from the Unity registry, including `com.unity.pipeline` 1.0.1. There are no `file:` or local paths. The lock file is present.
 - **Licensing:**

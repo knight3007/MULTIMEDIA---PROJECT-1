@@ -1,6 +1,6 @@
 # Latest handoff — E2E-015 15-word multimedia run
 
-Updated 2026-11-25 (Asia/Saigon) by Codex root. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit/push, no active write claim. Previous handoff: [history/2026-11-25_before_E2E015_HANDOFF.md](history/2026-11-25_before_E2E015_HANDOFF.md).
+Updated 2026-11-25 (Asia/Saigon) by Codex root. Repo `<repo>`, branch `main`, HEAD `9f6c54e4b708b7cfb9c477f801875b1f460cc511`. No commit/push, no active write claim. Previous handoff: [history/2026-11-25_before_E2E015_HANDOFF.md](history/2026-11-25_before_E2E015_HANDOFF.md).
 
 ## Status: E2E-015 DONE
 
@@ -15,8 +15,8 @@ The first run hit a missing image-ledger directory; the runner was fixed and res
 The localhost server was started on port 8766 in unified exec session 18822. If it is no longer running, start it in PowerShell:
 
 ```powershell
-Set-Location -LiteralPath 'D:\MULTIMEDIA - PROJECT 1\reports\EXCEL_15_SMOKE\run-bc2d5460-d9d6-4cef-8cae-1a9601ae7291'
-& 'D:\MULTIMEDIA - PROJECT 1\.venv\Scripts\python.exe' -m http.server 8766 --bind 127.0.0.1
+Set-Location -LiteralPath '<repo>\reports\EXCEL_15_SMOKE\run-bc2d5460-d9d6-4cef-8cae-1a9601ae7291'
+& '<repo>\.venv\Scripts\python.exe' -m http.server 8766 --bind 127.0.0.1
 ```
 
 Open `http://127.0.0.1:8766/final_review_gallery.html` in Chrome or Edge. Browser verified 15 cards/counts, EN–VI and JA–VI mode switch preserving item/image/translation, both MP3s loading and actual playback start, Japanese/Vietnamese search, filters, navigation, image enlargement, no console errors. Independent HTTP test returned 45/45 media URLs with matching SHA-256. No missing media. The final no-image UI state was not browser-exercised because all 15 have images; subjective pronunciation and learner meaning remain for owner review. Collector 206 OK, Kaggle 19 OK, B-001 fixture verifier PASS, `git diff --check` exit 0.

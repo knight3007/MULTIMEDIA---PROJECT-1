@@ -1,6 +1,6 @@
 # Latest handoff — A-001.1 baseline preparation
 
-Updated 2026-11-22T11:56:20+07:00. Codex root, `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. A-001.1 preparation is DONE; parent A-001 remains NEEDS_REVIEW. No active write claim. B-002/Web Game paused; A-002 not started.
+Updated 2026-11-22T11:56:20+07:00. Codex root, `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`. A-001.1 preparation is DONE; parent A-001 remains NEEDS_REVIEW. No active write claim. B-002/Web Game paused; A-002 not started.
 
 ## Results and files
 

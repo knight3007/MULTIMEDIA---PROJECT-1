@@ -1,6 +1,6 @@
 # Latest handoff — A-004R owner follow-up
 
-Updated 2026-11-23T20:30+07:00 by the Claude Code session, which took over from Codex root after its `followup.py run` exited. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
+Updated 2026-11-23T20:30+07:00 by the Claude Code session, which took over from Codex root after its `followup.py run` exited. Repo `<repo>`, branch `main`, HEAD `936d9fdd27810e50a144fb6399e647b1ba18c371`.
 
 - **Write claims**: none active.
 - **Repository**: no commit or push.

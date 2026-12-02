@@ -1,6 +1,6 @@
 # Latest handoff — G-002 documentation execution
 
-Updated 2026-11-26 (Asia/Saigon) by Codex root. Repository `D:/MULTIMEDIA - PROJECT 1`, `main`/`57b6ccb09d25945eb4301f41af2342eb37ea2bda`. Many unrelated local edits and untracked media already existed; no commit/push. Prior G-002.1 handoff is preserved in [history](history/2026-11-26_before_G002_docs_HANDOFF.md). No active write claim.
+Updated 2026-11-26 (Asia/Saigon) by Codex root. Repository `<repo>`, `main`/`57b6ccb09d25945eb4301f41af2342eb37ea2bda`. Many unrelated local edits and untracked media already existed; no commit/push. Prior G-002.1 handoff is preserved in [history](history/2026-11-26_before_G002_docs_HANDOFF.md). No active write claim.
 
 ## Status and files
 

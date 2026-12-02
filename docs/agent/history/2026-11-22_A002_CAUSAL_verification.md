@@ -48,6 +48,6 @@ The AI verdict `NO_SUITABLE_VISUAL_FOUND` is preliminary.
 ## Owner decision (added 2026-11-22)
 
 - Owner chat: "tôi chọn v3-01", recorded as V3_BEST, candidate V3-01 (= V2-01). Image hash re-verified when `owner_review_decision.json` was written.
-- The owner reported exporting JSON, but no file was found in Downloads, the project, or `C:/Users/dotha` (depth 5). Cause: the agent's export test had overridden `HTMLAnchorElement.prototype.click` in in-app tab-2, the tab the owner used. The tab's fields still held the agent's test values (TEST_AGENT/V2_BEST) plus the owner's candidate entry V3-01. That stale draft was cleared.
+- The owner reported exporting JSON, but no file was found in Downloads, the project, or `%USERPROFILE%` (depth 5). Cause: the agent's export test had overridden `HTMLAnchorElement.prototype.click` in in-app tab-2, the tab the owner used. The tab's fields still held the agent's test values (TEST_AGENT/V2_BEST) plus the owner's candidate entry V3-01. That stale draft was cleared.
 - Lesson: run export tests in a throwaway tab, or reload the tab after the test.
 - `comparison.csv` and `experiment_report.md` were re-rendered to show the decision.

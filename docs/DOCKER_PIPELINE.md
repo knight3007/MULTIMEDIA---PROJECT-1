@@ -43,7 +43,7 @@ Open [http://127.0.0.1:8767/final_review_gallery.html](http://127.0.0.1:8767/fin
 |---|---|---|
 | `INPUT_DIR` (default `./tests/fixtures/b001`) | `/input` | Read-only Excel files |
 | `OUTPUT_DIR` (default `./docker-output`) | `/app/reports/EXCEL_FULL_PIPELINE_FINAL` | Persistent private runs and logs |
-| Docker volume `MODEL_CACHE_VOLUME` (default `wo_hf`) | `/root/.cache/huggingface` | Persistent Qwen and SigLIP model downloads. A named volume lives on Docker's Linux filesystem, so model loads are about 3x faster than from a Windows bind mount (G-009-PERF) |
+| Docker volume `MODEL_CACHE_VOLUME` (default `wo_hf`) | `/root/.cache/huggingface` | Persistent Qwen and SigLIP model downloads. A named volume lives on Docker's Linux filesystem, so model loads are about 3x faster than from a Windows bind mount (G-009-PERF). To use a host folder instead, set `MODEL_CACHE_TYPE=bind` and `MODEL_CACHE_DIR=<folder>` in `.env` (see `.env.example`); loads are slower |
 | `./data`, `./baseline`, `./reports`, `./tests/fixtures`, `./batch_inputs`, `./.github`, `./.git` | Same paths under `/app` | Read-only approved-image, historical audio/decision, test fixture, CI workflow and Git provenance inputs |
 
 `./reports` is mounted read-only with the writable output mounted at its child path. The canonical vocabulary, approved registry and historical media cannot be changed by the container. To seed the volume from an existing host cache, copy it in once, for example `docker run --rm -v wo_hf:/dst -v D:/huggingface-cache:/src:ro alpine cp -a /src/. /dst/`. Compose warns that `wo_hf` was not created by Compose when the volume was made this way; the warning is harmless. The image itself contains no model weights, `.env` files or credentials.
@@ -58,7 +58,6 @@ Run the offline suites inside the built image:
 
 ```powershell
 docker compose run --rm -v './reports/EXCEL_FULL_PIPELINE_FINAL:/app/reports/EXCEL_FULL_PIPELINE_FINAL:ro' --entrypoint python pipeline -m unittest discover -s '/app/collect data script' -p 'test_*.py' -q
-docker compose run --rm --entrypoint python pipeline -m unittest discover -s /app/kaggle_batch/tests -p 'test_*.py' -q
 ```
 
 The pipeline does not verify pronunciation by ear, educational image meaning, public image rights or owner approval. New ranked images remain `needs_review`; a missing image stays explicit. The final gallery is internal review tooling, not the Web Game. For a 100-word run, mount the directory containing the existing benchmark workbook or reconstruct one using the documented native fixture script, then pass its path under `/input`. A full 100-word run can make many remote requests and should be attempted only after the 15-word Docker run and resource check.

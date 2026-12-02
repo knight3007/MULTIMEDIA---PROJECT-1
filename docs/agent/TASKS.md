@@ -338,7 +338,7 @@ Work rule: Claude plans and reviews; Codex implements. No commit or push until t
 
 ## SKILL-ZIP-001 — Export installed skills
 
-- Status: **DONE**, 2026-11-26. Codex root on `main`/`57b6ccb`; write scope was the ZIP and these three context files. `C:/Users/dotha/Downloads/skills-export-2026-11-26.zip` contains 118 skill directories and a manifest. ZIP CRC and source/destination SHA-256 checks passed. No follow-up required.
+- Status: **DONE**, 2026-11-26. Codex root on `main`/`57b6ccb`; write scope was the ZIP and these three context files. `%USERPROFILE%/Downloads/skills-export-2026-11-26.zip` contains 118 skill directories and a manifest. ZIP CRC and source/destination SHA-256 checks passed. No follow-up required.
 
 ## G-002 — Galaxy asset audit and UX/UI documentation
 
@@ -435,7 +435,7 @@ This is the authoritative current task list. Historical DDG tasks in `tasks/plan
 
 ## CTX-001 — Persistent context and handoff
 
-- Priority/status: P0 / DONE. Owner: Codex root, completed context-setup session; root `D:/MULTIMEDIA - PROJECT 1`, branch `main`; no active write claim remains.
+- Priority/status: P0 / DONE. Owner: Codex root, completed context-setup session; root `<repo>`, branch `main`; no active write claim remains.
 - Dependencies: existing scope/reports and Git checkpoint.
 - Files: `AGENTS.md`, `docs/agent/*.md`, `docs/agent/history/`.
 - Acceptance: required seven files exist; confirmed/proposed status is clear; historical work preserved; fresh agent locates next work and gates without whole repo reread.
@@ -452,7 +452,7 @@ This is the authoritative current task list. Historical DDG tasks in `tasks/plan
 
 ## A-001 — Comprehensive existing-output review of 100 IDs
 
-- Priority/status: P0 / NEEDS_REVIEW. First verifiable evaluation round/package complete; final human-verified query/image quality pending. Owner: Codex root completed initial round, main/936d9fdd27810e50a144fb6399e647b1ba18c371; root D:/MULTIMEDIA - PROJECT 1. No active write claim remains. Audio accepted PASS for all 100 by user; no listening re-review required.
+- Priority/status: P0 / NEEDS_REVIEW. First verifiable evaluation round/package complete; final human-verified query/image quality pending. Owner: Codex root completed initial round, main/936d9fdd27810e50a144fb6399e647b1ba18c371; root <repo>. No active write claim remains. Audio accepted PASS for all 100 by user; no listening re-review required.
 - Dependencies: REVIEW-001; use owner decisions for ambiguous meanings. Final independent certification needs bilingual reviewer, but desk review can progress with explicit uncertainty.
 - Relevant files: phase0 rubric/100-ID CSV; `data/vocabulary/semantic_decisions_v1.json`; original query ledger routed by INDEX. Read source only if tracing provenance.
 - Acceptance: all 100 IDs have reasoned review per dimension, raw vs human override distinguished; pass/fail/unknown totals use denominator 100; uncertain meanings stay explicit; no license criterion in quality score.
@@ -573,7 +573,7 @@ This is the authoritative current task list. Historical DDG tasks in `tasks/plan
 
 ## B-001 — Specify Excel import and content pack
 
-- Priority/status: P0 / DONE (contract/fixture design, not application implementation). Owner: Codex root, completed B-001 session on main at 936d9fdd27810e50a144fb6399e647b1ba18c371; root D:/MULTIMEDIA - PROJECT 1. No active write claim remains.
+- Priority/status: P0 / DONE (contract/fixture design, not application implementation). Owner: Codex root, completed B-001 session on main at 936d9fdd27810e50a144fb6399e647b1ba18c371; root <repo>. No active write claim remains.
 - Dependencies: D-002/D-003; proposed contract D-007. Does not require full 100-image rights audit or 100/100 model success.
 - Relevant files: revised roadmap/Excel proposal, `docs/DATA_CONTRACT_V1.md`, `dataset_builder.py`, registry conventions.
 - Acceptance: finalized proposed workbook/pack specification with examples, validation, import identity, separate quality/public eligibility, and test scenarios; clearly state approvals still needed. Documentation only; no parser/runtime.
@@ -632,7 +632,7 @@ This is the authoritative current task list. Historical DDG tasks in `tasks/plan
 
 ## DISK-001 — Inspect and clean Windows C: drive
 
-- Priority/status: maintenance / DONE. Owner: Codex root, main/936d9fd, 2026-11-22. Write scope: NVIDIA DXCache files older than 30 days and `C:/Users/dotha/AppData/Local/Temp/7zA3548848`; context notes only in repository.
+- Priority/status: maintenance / DONE. Owner: Codex root, main/936d9fd, 2026-11-22. Write scope: NVIDIA DXCache files older than 30 days and `%USERPROFILE%/AppData/Local/Temp/7zA3548848`; context notes only in repository.
 - Verification: C: free space 0.80 → 6.87 GiB; 155 old cache files removed with zero failures, installer extraction absent, remaining DXCache 0.75 GiB/27 files.
 - Remaining issues: larger application data, model caches and pending updates were inventoried but left intact because they may be needed. No application tests apply.
 

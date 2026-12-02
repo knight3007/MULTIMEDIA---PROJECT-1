@@ -1,6 +1,6 @@
 # Latest handoff — PUSH-001 finalized code to main
 
-Updated 2026-11-25 (Asia/Saigon) by Codex root. Repository `D:/MULTIMEDIA - PROJECT 1`, branch `main`, HEAD and verified `origin/main` `57b6ccb09d25945eb4301f41af2342eb37ea2bda`. No active write claim. Previous [G-001 handoff](history/2026-11-25_before_PUSH001_HANDOFF.md) preserves the local GDD/migration checkpoint.
+Updated 2026-11-25 (Asia/Saigon) by Codex root. Repository `<repo>`, branch `main`, HEAD and verified `origin/main` `57b6ccb09d25945eb4301f41af2342eb37ea2bda`. No active write claim. Previous [G-001 handoff](history/2026-11-25_before_PUSH001_HANDOFF.md) preserves the local GDD/migration checkpoint.
 
 ## Status: PUSH-001 DONE
 

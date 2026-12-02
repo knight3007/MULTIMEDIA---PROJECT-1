@@ -1,6 +1,6 @@
 # Latest handoff — Image pipeline v2 frozen
 
-Updated 2026-11-23T22:00+07:00 by the Claude Code session. Repo `D:/MULTIMEDIA - PROJECT 1`, branch `main`.
+Updated 2026-11-23T22:00+07:00 by the Claude Code session. Repo `<repo>`, branch `main`.
 
 - **Write claims**: none active.
 - **Repository**: code and docs pushed to `origin/main` at the owner's request. Experiment media stays local.
