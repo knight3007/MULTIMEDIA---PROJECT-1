@@ -1,8 +1,97 @@
 # Current tasks
 
-## R-004 S10 — DONE 2026-12-01 (D-088, uncommitted)
+## OPT-001 — Docker and model optimisation phase (STARTED 2026-12-01)
 
-Owner decisions: first wave 15% faster; one random event per wave from wave 2; 4 slots; Shield Cell automatic; harder UFO with an escape penalty; pressure rises with long combos. Build `Builds/G011_S10_Win64` (replaces G011_S9, deleted). EditMode 223/223, PlayMode 109/109, bots win on all four difficulties. Next: owner playtest; commit only on the owner's instruction.
+- Owner asked to keep the S10 game milestone (git tag `r004-s10`, build `Builds/G011_S10_Win64` protected) and to start a Docker/model optimisation phase with a deep-research round.
+- Prompt for ChatGPT Deep Research: [DOCKER_MODEL_DEEP_RESEARCH_PROMPT_v0.1](../research/DOCKER_MODEL_DEEP_RESEARCH_PROMPT_v0.1.md). It covers quantisation and smaller models for the Qwen step, a cheaper image ranker, serving patterns (R-001 first-batch flush), WSL2/Docker tuning, search/TTS alternatives and text-heavy picks (R-003). Quality bar: 78-word labels good ≥ 52, bad ≤ 2.
+- 2026-12-01: owner brought back the report, saved verbatim as [OPT001_DEEP_RESEARCH_REPORT_2026-12-01](../research/OPT001_DEEP_RESEARCH_REPORT_2026-12-01.md) (its versions, dates and figures are unverified). Plan: [OPT001_PLAN_v0.1](../research/OPT001_PLAN_v0.1.md), PROPOSED. Phases P0 instrumentation and fixed-candidate harness (offline), P1 GGUF Qwen A/B (download plus live inference, gated), P2 first-batch flush, P3 cheaper SigLIP, P4 verified-asset cache, P5–P7 later.
+- 2026-12-01 round 2: owner asked for a much larger cut that also covers weaker machines, without losing accuracy. Prompt [v0.2](../research/DOCKER_MODEL_DEEP_RESEARCH_PROMPT_v0.2.md) (tiers A–D, accuracy first), report [R2](../research/OPT001_DEEP_RESEARCH_REPORT_R2_2026-12-01.md) (unverified). Plan [OPT001_PLAN_v0.2](../research/OPT001_PLAN_v0.2.md), PROPOSED, supersedes v0.1: P0 measure, P1 streaming per-word DAG, P2 verified-asset cache and sense-keyed query table, P3 SigLIP feed, P4 Qwen fallback slimming (gated download), P5 native Windows worker with tier probe, P6 teacher pack export/import. Report estimate for 20 all-new live words on tier A: 125–190 s; ≤ 120 s needs fast-path coverage.
+- Next (owner): approve P0 (offline, no download); choose the ≤ 120 s target definition; decide on P5/P6 scope. No model is replaced before an A/B passes.
+- 2026-12-01 option C (offline, `reports/OPT001_DDG1_VS_SIGLIP/`): walk DDG ranks and stop at the first candidate that passes −5.0 scores 58/245 images, no new bad pick (agent review of 28 differing words: C better 7, current better 2). Owner: fix queries first.
+- 2026-12-01 v3.3 query fixes **DONE offline (D-089)**: region `us-en`, drop trailing `place`, bare-word retry on no image. Next: live check on paint, wet, desert, river, tent (gated: search, download, SigLIP).
+- 2026-12-01 Wiktionary hint **DONE offline (D-090)**: `dictionary_lookup.py`, runner hint for verbs/adjectives/adverbs without a workbook meaning; live lookups 24/24 in 10.7 s. Next: rebuild the Docker image, then the 78-word A/B (Qwen + search + SigLIP, gated) for v3.3 + D-090 together with the safe option C threshold.
+- 2026-12-01 option B (Vietnamese SigLIP prompt as a meaning cross-check), offline on the labelled pools: at best one bad pick fewer (7 → 6), for +0.19 s/word, with thresholds tuned on the same set. Not adopted. Report: `reports/OPT001_VI_CROSSCHECK/vi_crosscheck.html`.
+- 2026-12-01 **P0 tools DONE offline (additive only; no running code changed, owner rule "don't touch what already works").**
+  - `collect data script/opt_replay.py`: `freeze` stores the 74 labelled words (paths, hashes, workbook sense, SigLIP logits, agent labels) in `reports/OPT001_P0/fixture_v1.json`. `check --mode stored|rescore [--baseline]` runs the production `score_item` on it. v3.3: good 49, ok 13, bad 7, none 5. A real SigLIP rescore gives the same 74/74 picks, with the largest logit difference 0.085.
+  - `collect data script/opt_profile.py`: wraps the runner's stages from outside and writes `profile_timings.json` and `profile_trace.json` for one run. It needs the Docker image rebuilt to run in the container, and a real run is gated.
+  - Tests in `test_opt_tools.py`; the suite passes 255/255.
+  - Next: one gated profiling run of 20 words, then P1 (streaming) and P3 (text-embedding cache), each gated on 74/74 identical picks.
+- 2026-12-01 **P0 live profiling run DONE (owner approved the rebuild and run).** Image rebuilt with v3.3, D-090 and the P0 tools. Run `docker-output/run-f744ec4b-…`, `pipeline-gpu`, GTX 1650, same workbook as Run A (`test_05_ui.xlsx`, 20 words). Report: `reports/OPT001_P0/profile_report.html`.
+  - Timing: total 395 s (Run A 410 s); "Học ngay" 237 s (Run A 301 s).
+  - Qwen: 203 s, 8.4 s/word; the model loads inside the first word.
+  - SigLIP: 4.7 s/word, and it starts only after Qwen, because 4 GB VRAM cannot hold both models.
+  - One slow image host (dentist, 126 s) blocked the single-thread download queue from 122 s to 249 s.
+  - 5 of 21 DDG searches took about 22 s each.
+  - Images (agent eye check, one rater): 4 better (paint and wet were empty; peace via bare-word retry; penguin), 1 worse (angry), the rest equal; 0 empty (Run A had 2).
+  - Bug found and fixed: the v3.3 retry downloaded into `image_candidates/retry/`, and the runner's path check stopped the job. It now downloads into `image_candidates/<item_id>/retry/`. The test was updated and `freeze_manifest.json` hashes were refreshed. The failed run `run-3ee18858-…` is kept.
+  - 2026-12-01 **DDG rank-1 live run** (owner request). `opt_ddg1.py` is an experiment mode that wraps the run from outside: no SigLIP, top 3 results downloaded, the first usable rank proposed. Run `run-8989fcee-…`, same workbook. Report: `reports/OPT001_P0/ddg1_report.html`.
+    - Timing: total 277 s (SigLIP run 395 s); "Học ngay" 211 s (237 s), because "Học ngay" still waits for Qwen.
+    - Images (agent eye, one rater): SigLIP correct 14 / so-so 5 / wrong 1; DDG-1 correct 11 / so-so 6 / wrong 3. On DDG-1, penguin returned a man and candle returned a chip pinout, and there are more watermarks.
+    - Not adopted. Option C (stop at the first candidate above a safe threshold) is the candidate fix.
+  - 2026-12-01 **STATE query A/B, live (v3.4 candidate).**
+    - Method: on 42 words (37 ACTION/STATE plus 5 nouns), the production prompt was compared with a new STATE rule. The new rule puts the word itself first, then one whole person or thing, with no face parts, no related action and no idioms. The prompt was swapped in memory (`reports/OPT001_QUERY_V34/query_ab.py`); production code is unchanged.
+    - Agent labels under D-091:
+      - current: 34 usable / 6 wrong / 2 empty;
+      - v3.4 icon: 38 / 2 / 2;
+      - photo form: no better.
+    - Words fixed: shy, ancient, brave, empty, hesitate, angry, tidy. Words broken: crowded, iron and memory (the last two came back empty). Not fixed: tall. Qwen changed the query for 27/42 words.
+    - Report: `reports/OPT001_QUERY_V34/query_v34_report.html`. Adopting it changes the production Qwen prompt and needs the owner's OK.
+  - 2026-12-01 **Query A/B round 2, live: 85 words, 42 tuning plus 43 new holdout words.** Four policies were run. Labels are usable / wrong / empty under D-091, by the agent as the only rater.
+    - Totals:
+      - current: 69 / 14 / 2;
+      - code guard (a non-photo query that never names the word gets the word in front; prompt unchanged): 74 / 8 / 3;
+      - prompt v3.5: 74 / 8 / 3;
+      - v3.5 + guard: 74 / 8 / 3.
+    - On the holdout words only:
+      - current: 35 / 7 / 1;
+      - guard: 37 / 4 / 2;
+      - v3.5: 35 / 6 / 2.
+    - The v3.5 prompt overfits the tuning words. **Proposed v3.4: the guard in `style_query`.**
+    - Still wrong:
+      - size words (tall, short, small): suggested fix is a verified query table (P2);
+      - bare-word retry drifts (slow becomes slow cooker): suggested fix is to retry with "<word> person icon" for adjectives;
+      - Wiktionary first sense is archaic (fast becomes "firmly fixed"): suggested fix is to send the workbook Vietnamese to Qwen (the prompt supports it, the runner does not send it);
+      - cry, shy, empty;
+      - empty for wake up, full and danger.
+    - Bug fixed: the bare-word retry raised on "thank you", because "you" is banned by the query contract, which would make the item IMAGE_FAILED. It now skips the retry. Test added, freeze hashes refreshed, image rebuilt. Suite 256/256.
+    - Report: `reports/OPT001_QUERY_V34/query_v35_report.html`.
+  - 2026-12-01 **Query A/B round 3, live: the same 85 words; owner chose "Sửa tiếp trước".** Every config has the guard. Labels are usable / wrong / empty under D-091, by the agent as the only rater.
+    - Totals (holdout only in brackets):
+      - SigLIP + guard: 76 / 7 / 2 (39 / 3 / 1);
+      - SigLIP + guard + workbook Vietnamese as a Qwen hint: 75 / 9 / 1 (39 / 4 / 0);
+      - the same + "<word> icon" retry before the bare word: 75 / 9 / 1, unchanged (it ran on 5 words);
+      - DDG rank 1 + guard: 68 / 16 / 1 (32 / 11 / 0);
+      - DDG rank 1 + guard + Vietnamese: 69 / 15 / 1.
+    - DDG rank 1 comes from the same searches (the first downloaded and technically valid image in the top 3, as `opt_ddg1.ddg_rank1`), so it faces the same DDG results. Its timing is from the earlier live run.
+    - Findings:
+      - DDG rank 1 still doubles the wrong images with fixed queries;
+      - the Vietnamese hint fixes fast, ancient and quiet but breaks sticky, busy, iron and education, which matches the earlier 78-word finding, so it stays off;
+      - the icon retry adds nothing.
+    - SigLIP + guard is still wrong on shy, empty, short, small, fast, ancient and quiet, and finds nothing for full. sleep was empty because the DDG search failed (network).
+    - Remaining lever: a verified query table for the hard words (P2).
+    - Report: `reports/OPT001_QUERY_V34/query_v36_report.html`; scripts `query_ab_v36.py`, `ddg1_v36.py`, `make_report_v36.py`.
+  - 2026-12-01 **Hard-word query table (P2), live: 32 words; owner said "Làm bảng từ khó".** The words cover size, amount, feeling, time and comparison. Each word ran its Qwen + guard query against two hand-written queries, with normal SigLIP scoring and the bare-word retry.
+    - Usable / wrong / empty:
+      - Qwen + guard: 9 / 22 / 1;
+      - table query 1: 26 / 5 / 1;
+      - table query 2: 26 / 6 / 0;
+      - best per word: 30 / 0 / 2.
+    - A query is kept only if it passes the SigLIP threshold itself and its pick is labelled usable (D-091, the agent as the only rater).
+    - The proposed table is `collect data script/hard_word_queries_v1.json`: 30 entries, PROPOSED, not wired into the pipeline. It should be used only when the row has no target_sense. A table hit also skips Qwen.
+    - Unsolved:
+      - light (nhẹ): the feather queries fail the threshold, because SigLIP scores the bare word "light", which leans toward the bulb. Untested idea: give each entry a target_sense;
+      - early (sớm).
+    - Report: `reports/OPT001_HARD_WORDS/hard_words_report.html`; scripts `hard_ab.py`, `make_report_v1.py`.
+  - 2026-12-02 **D-092: words without an image stay in the pack (owner request).** Marker `extensions.image_missing_v1`; image quality dimensions stay `unknown`; Unity keeps the word playable and the preview says "Chưa có ảnh cho từ này". Files: `excel_multimedia_runner.py`, `content_pack_builder.py`, `promote_reviewed_pack.py`, their tests, `docs/contracts/content_pack_v1.md`, Unity `ContentPackModel/Reader`, `PackEligibility`, `VocabularyPreviewController`, `ContentPackTests`. Verified: Python 259/259, EditMode 224/224, PlayMode 109/109. No new build.
+  - 2026-12-02 **D-093: image download limits (owner request).** Per attempt 6 s (was 20 s), word deadline 15 s, then score what arrived. `image_pipeline_v2.py` + test; freeze manifest hashes refreshed. Live 20-word timing on 2026-12-02 (run `cf15611e`, same workbook as v3.3 run `f744ec4b`): wall 395 s → 357 s; Học ngay 237 s → 244 s (Qwen-bound, 207 s, unchanged); image fetch total 318 s → 54 s, slowest word 128 s → 4.7 s, slowest download 126 s → 3.5 s. 20/20 images, pack valid. Agent check under D-091: 18 usable, angry wrong (as in v3.3), peace weak (a group of people).
+  - Next options:
+    - an overall per-image download deadline plus 2 fetch threads (changes candidates, so a live check is needed);
+    - P3 text-embedding cache (offline, replay gate);
+    - P4 Qwen (gated download).
+
+## R-004 S10 — DONE 2026-12-01 (D-088, commit `9819b43`, tag `r004-s10`)
+
+Owner decisions: first wave 15% faster; one random event per wave from wave 2; 4 slots; Shield Cell automatic; harder UFO with an escape penalty; pressure rises with long combos. Build `Builds/G011_S10_Win64` (replaces G011_S9, deleted). EditMode 223/223, PlayMode 109/109, bots win on all four difficulties. Next: owner playtest.
 
 Original plan (kept for reference):
 

@@ -1,5 +1,43 @@
 # Current state
 
+- 2026-12-02, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **D-092 and D-093 done (owner requests).**
+  - D-092: a word without an image stays in the pack and the game (marker `extensions.image_missing_v1`, image checks `unknown`).
+  - D-093: download limit 6 s per attempt, 15 s per word. Live 20 words: wall 395 s → 357 s, image fetch 318 s → 54 s; Học ngay unchanged (Qwen-bound).
+  - Tests: Python 259/259, Unity EditMode 224/224, PlayMode 109/109. No new build. Docker stopped. Not committed.
+
+- 2026-12-01, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **Hard-word query table (32 words).**
+  - Qwen + guard gives 9 / 32 usable on these words. Hand-written queries give 26 / 32 each, and 30 / 32 when the better one is kept per word.
+  - The proposed table is `collect data script/hard_word_queries_v1.json`. It is not wired into the pipeline.
+  - Report: `reports/OPT001_HARD_WORDS/hard_words_report.html`.
+  - Production is unchanged. Docker is stopped. Not committed.
+
+- 2026-12-01, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **Query A/B round 3 (85 words).**
+  - SigLIP + guard: 76 usable / 7 wrong. Adding the workbook Vietnamese gives 75 / 9. The "<word> icon" retry changes nothing. DDG rank 1 on the same guarded queries gives 68 / 16.
+  - Report: `reports/OPT001_QUERY_V34/query_v36_report.html`.
+  - Production is unchanged. Docker is stopped. Not committed.
+
+- 2026-12-01, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **Query A/B round 2 (85 words).**
+  - The code guard (the word goes in front of a query that lacks it) gives 74 usable / 8 wrong, against 69 / 14 for current. It also wins on the 43 holdout words. The v3.5 prompt overfits.
+  - Fixed: the retry no longer crashes on "thank you".
+  - Report: `reports/OPT001_QUERY_V34/query_v35_report.html`.
+  - The guard is not in production yet. Docker is stopped. Not committed.
+
+- 2026-12-01, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **DDG rank-1 live run.**
+  - The 20-word run took 277 s total, with "Học ngay" at 211 s; it had 3 wrong images, against 1 with SigLIP. Not adopted.
+  - Report: `reports/OPT001_P0/ddg1_report.html`.
+  - Docker is stopped. Not committed.
+
+- 2026-12-01, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **OPT-001 P0 live profiling run done.**
+  - Image rebuilt. The 20-word run took 395 s, with "Học ngay" at 237 s (Run A: 410 s / 301 s). Report: `reports/OPT001_P0/profile_report.html`.
+  - Fixed: the v3.3 retry folder now sits inside the item folder, because the runner path check had stopped the first run.
+  - Docker Desktop is stopped. Not committed.
+
+- 2026-12-01, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **OPT-001 P0 tools (offline, additive only).**
+  - New files: `opt_replay.py` (74-word frozen-candidate gate; rescore reproduces 74/74 picks) and `opt_profile.py` (external stage timer, not yet run live), plus `test_opt_tools.py`.
+  - The suite passes 255/255. Option B was tested and not adopted.
+  - Next: gated 20-word profiling run, then P1 and P3. Not committed.
+
+- 2026-12-01, `feature/unity-g008-baseline` / `9819b43` (tag `r004-s10`): **OPT-001 started.** S10 kept as milestone; deep-research prompt, the returned report and the PROPOSED plan are in `docs/research/` (round 2: `OPT001_PLAN_v0.2.md`, fast path plus streaming plus tiers A–D). Next: owner approves P0 (offline) and picks the target definition. Not committed.
 - 2026-12-01, `feature/unity-g008-baseline` / `6940b03` + uncommitted: **R-004 S10 (D-088).** Jam 1.5 s, faster first wave, an event every wave from wave 2, stored power-ups on keys 1-4, a 4-pass UFO with an escape penalty, combo-driven pressure. Codex implemented from Claude's spec; Claude reviewed, added the owner's follow-ups and verified. Build `Builds/G011_S10_Win64`. Not committed.
 - 2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **Difficulty ladder (D-087).** Normal is a little harder, Hard keeps three meteors on screen, Expert uses the old Hard numbers. Claude implemented and verified (tests, bots per difficulty). Build `Builds/G011_S9_Win64`. Not committed.
 - 2026-11-30, `feature/unity-g008-baseline` / `b565f4b` + uncommitted: **R-004 S8 jam polish (D-085) and S8b Eclipse/power-up visuals (D-086).** Shots are targetable orbs with effects; fragments jam when they land; the last wave is a tense ĐỢT CUỐI; the answer console shows the current target; Eclipse shows choice cards in slow motion; power-ups have visible effects (D-086). Codex implemented from Claude's spec; Claude reviewed, fixed and verified (tests, EN/JA win bots, captures). Build `Builds/G011_S8_Win64`. Not committed.
