@@ -13,16 +13,22 @@ import hashlib
 import json
 import os
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from pathlib import Path
 
 import visual_query_policy as policy
 from collector_common import PROJECT_ROOT, CollectionError
 
-SEARCH_SETTINGS = {"page_size": 7, "timeout": 20, "retries": 2, "retry_delay": 2.0}
-DOWNLOAD_SETTINGS = {"timeout": 20, "retries": 2, "retry_delay": 2.0}
+# v3.3: queries are English, so pin the market; "wt-wt" let the engine localise by IP (Vietnamese map pages for "desert").
+SEARCH_SETTINGS = {"page_size": 7, "timeout": 20, "retries": 2, "retry_delay": 2.0, "region": "us-en"}
+# Measured on four live 20-word runs: 90% of images arrive in under 2.2 s; the slow ones stall a first attempt
+# until the old 20 s timeout and then load fast on retry. A 6 s attempt retries them sooner and keeps the image.
+DOWNLOAD_SETTINGS = {"timeout": 6, "retries": 2, "retry_delay": 1.0}
 DOWNLOAD_WORKERS = 4
+# One word's downloads stop waiting after this; unfinished candidates are skipped, so one slow host (126 s seen)
+# cannot hold up the queue. Scoring runs on what arrived, with the same threshold.
+DOWNLOAD_DEADLINE_SECONDS = 15.0
 APPROVED_REGISTRY = PROJECT_ROOT / "data" / "vocabulary" / "approved_images_v1.json"
 
 
@@ -64,7 +70,31 @@ def process_item(item: dict, out_dir: Path, *, typed: policy.TypedQuery | None =
         if typed is None:
             typed = policy.classify_words([item["english"]], generator)[0]
         prefetched = fetch_item(item, out_dir, typed=typed, search=search, download=download, normalize=normalize)
-    return score_item(prefetched, scorer)
+    return retry_with_word(item, out_dir, score_item(prefetched, scorer), scorer,
+                           search=search, download=download, normalize=normalize)
+
+
+def retry_with_word(item: dict, out_dir: Path, result: dict, scorer, *, search=None, download=None, normalize=None) -> dict:
+    """v3.3 second chance: when no candidate passes the threshold, search the bare word once.
+
+    Covers Qwen queries that miss the word (wet -> "person shaking head in confusion icon"). The same scoring
+    and threshold apply, so a weak retry still ends as NO_SUITABLE_IMAGE; the first attempt stays in the record.
+    """
+    if result.get("status") != "NO_SUITABLE_IMAGE" or scorer is None:
+        return result
+    try:
+        word_query = policy.normalize_query(item["english"])
+    except policy.QueryGenerationError:   # "thank you": the query contract bans "you", so there is no bare-word query
+        return result
+    if result.get("query") == word_query:
+        return result
+    typed = policy.TypedQuery(item["english"], "CONCRETE", "PHOTO", word_query)
+    # Inside the item's own folder: the runner only accepts an image from image_candidates/<item_id>/.
+    retried = score_item(fetch_item(item, Path(out_dir) / item["item_id"] / "retry", typed=typed, search=search,
+                                    download=download, normalize=normalize), scorer)
+    first = {key: result.get(key) for key in ("query", "word_type", "route", "status", "candidates")}
+    return {**retried, "word_type": result.get("word_type"), "route": result.get("route"),
+            "qwen_query": result.get("qwen_query"), "query_strategy": "retry_bare_word", "first_attempt": first}
 
 
 def fetch_item(item: dict, out_dir: Path, *, typed: policy.TypedQuery, search=None, download=None, normalize=None) -> dict:
@@ -82,7 +112,8 @@ def fetch_item(item: dict, out_dir: Path, *, typed: policy.TypedQuery, search=No
         return {**result, "status": "NEEDS_CURATION", "review_status": "needs_review", "candidates": []}
     try:
         batch = search(result["query"], page_size=SEARCH_SETTINGS["page_size"], timeout=SEARCH_SETTINGS["timeout"],
-                       retries=SEARCH_SETTINGS["retries"], retry_delay=SEARCH_SETTINGS["retry_delay"])
+                       retries=SEARCH_SETTINGS["retries"], retry_delay=SEARCH_SETTINGS["retry_delay"],
+                       region=SEARCH_SETTINGS["region"])
     except Exception as error:  # search failure is recorded, never turned into an image
         return {**result, "status": "SEARCH_FAILED", "error": f"{type(error).__name__}: {error}",
                 "review_status": "needs_review", "candidates": []}
@@ -104,8 +135,20 @@ def fetch_item(item: dict, out_dir: Path, *, typed: policy.TypedQuery, search=No
             raw.unlink(missing_ok=True)
             jpeg.unlink(missing_ok=True)
         return c
-    with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as executor:
-        candidates = list(executor.map(fetch_candidate, enumerate(batch.candidates[:SEARCH_SETTINGS["page_size"]], 1)))
+    entries = list(enumerate(batch.candidates[:SEARCH_SETTINGS["page_size"]], 1))
+    executor = ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS)
+    futures = [executor.submit(fetch_candidate, entry) for entry in entries]
+    finished, _ = wait(futures, timeout=DOWNLOAD_DEADLINE_SECONDS)
+    executor.shutdown(wait=False, cancel_futures=True)   # a late download may still finish; it is never scored
+    candidates = []
+    for future, (rank, source) in zip(futures, entries):
+        if future in finished:
+            candidates.append(future.result())
+        else:
+            candidates.append({"candidate_id": f"{item['item_id']}-{rank:02d}", "retrieval_rank": rank,
+                               "image_url": source.get("image_url"), "source_page_url": source.get("source_page_url"),
+                               "title": source.get("title"), "status": "DOWNLOAD_FAILED", "rejection": None, "score": None,
+                               "error": f"DownloadDeadline: not finished within {DOWNLOAD_DEADLINE_SECONDS:g} s"})
     return {**result, "_fetched": True, "candidates": candidates, "raw_result_count": batch.raw_count}
 
 

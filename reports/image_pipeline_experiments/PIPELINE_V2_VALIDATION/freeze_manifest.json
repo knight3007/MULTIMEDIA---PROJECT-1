@@ -1,22 +1,22 @@
 {
-  "policy_version": "image-pipeline-v3.2",
+  "policy_version": "image-pipeline-v3.3",
   "frozen_at_utc": "2026-11-23T14:42:29.790838+00:00",
   "base_git_head": "936d9fdd27810e50a144fb6399e647b1ba18c371",
   "validation_passed": false,
   "final_iteration": 3,
   "final_prompt_sha256": "6cf2689c3f7306c14b0452f135b0ca09ee906791841cfd9006a66b02d07a701c",
   "files": {
-    "collect data script/visual_query_policy.py": "0a98329af3ff1169f9fd9cf282c64d97bb2d5ddbc1aab2aa980adaee06768ca7",
-    "collect data script/image_pipeline_v2.py": "a7b4e2593ecfa9b4455a327a921d888b07918dcc49ae213bd04705e591eabc3c",
-    "collect data script/test_image_pipeline_v2.py": "c23063e744025ce3ae949b9b7a9459a7dc5152ae5b2df0c41d7ec09431fb11f2",
-    "collect data script/imagecollector.py": "c1e39f1cad667e4e170a27b6a3839eefed1e3b7d7167852a9fe453e45e9372be",
+    "collect data script/visual_query_policy.py": "443c7ad36c64913c711f847bcfa575970ff44b9e5d73ab56add463925072beda",
+    "collect data script/image_pipeline_v2.py": "f8cc8aa5dd1ee71b64f56d8ffa307cb036bcd6ce5d97ecc0a9f882c9020b230b",
+    "collect data script/test_image_pipeline_v2.py": "0e1438ecdec33a29b9740a2acb321b9c4f3cd22806406e8090bb0fda41c9f0f0",
+    "collect data script/imagecollector.py": "77af7b659ddc63009577d1df35cae828fcd7a4d3d57d964a6b74a87080d6c720",
     "collect data script/image_scorer.py": "6811986b3da31ae21b4537b007dbf4997a0f665aada0749e74b6f2a1c9e5e9fa",
     "collect data script/query_generator.py": "dbc7d65ccead461750b465503faf2fe8fdad47953de784f030bcdef0de34459d",
     "data/vocabulary/approved_images_v1.json": "de32a923f66c1194854c9678c2986dfbe020f04cab4c4222fe3d4e7643a38529",
     "docs/IMAGE_PIPELINE_V2.md": "31ec8400405a901a344594bfa4091548a30eff5d75703d4ff857bb4b898f284f"
   },
   "status": "FROZEN",
-  "perf_opt_1_amendment": "Owner-approved runtime optimization; original hashes retained in Git history. PERF-OPT-2 split process_item into fetch_item/score_item (same requests, scoring and proposal). D-067 (owner) lifted the freeze for query generation and scoring: image-pipeline-v3 uses meaning/translation hints, word-only PHOTO search without a meaning, V12 noise-adjusted scoring and a -5.0 confidence gate",
+  "perf_opt_1_amendment": "Owner-approved runtime optimization; original hashes retained in Git history. PERF-OPT-2 split process_item into fetch_item/score_item (same requests, scoring and proposal). D-067 (owner) lifted the freeze for query generation and scoring: image-pipeline-v3 uses meaning/translation hints, word-only PHOTO search without a meaning, V12 noise-adjusted scoring and a -5.0 confidence gate v3.3 (owner, 2026-12-01, D-089): search pinned to region us-en, trailing 'place' class dropped from photo queries, one bare-word retry when no candidate passes the threshold; the retry downloads into the item's own candidate folder and is skipped for a word the query contract rejects. 2026-12-02 (owner: limit per-image download time): attempt timeout 20 s -> 6 s, retry delay 2 s -> 1 s, and a 15 s per-word download deadline; unfinished candidates are recorded as DOWNLOAD_FAILED and scoring and threshold are unchanged.",
   "owner_decision": "D-021 \"Chốt như hiện tại\" (2026-11-23)",
   "known_limitations": [
     "99/100 valid queries (rain)",

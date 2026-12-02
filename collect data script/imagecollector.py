@@ -246,6 +246,7 @@ def search_images(
     retries: int,
     retry_delay: float,
     backend: str = "auto",
+    region: str = DDG_REGION,
 ) -> ImageSearchBatch:
     from ddgs import DDGS
     from ddgs.exceptions import DDGSException
@@ -254,7 +255,7 @@ def search_images(
     last_error: Exception = CollectionError("request failed")
     for attempt in range(retries + 1):
         try:
-            options = {"query": query_text, "region": DDG_REGION,
+            options = {"query": query_text, "region": region,
                        "safesearch": DDG_SAFESEARCH, "max_results": page_size}
             if backend != "auto":
                 options["backend"] = backend

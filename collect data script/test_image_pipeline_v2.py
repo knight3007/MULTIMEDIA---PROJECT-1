@@ -2,6 +2,7 @@
 import json
 import shutil
 import tempfile
+import time
 from threading import Event
 import unittest
 from pathlib import Path
@@ -165,6 +166,12 @@ class PolicyTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_photo_query_drops_trailing_place_class(self):
+        self.assertEqual(policy.style_query("river", "PHOTO", "river place"), "river")
+        self.assertEqual(policy.style_query("tent", "PHOTO", "tent place"), "tent")
+        self.assertEqual(policy.style_query("place", "PHOTO", "place"), "place")
+        self.assertEqual(policy.style_query("pear", "PHOTO", "pear fruit"), "pear fruit")
+
     def test_photo_search_query_and_qwen_provenance(self):
         typed = policy.TypedQuery("bucket", "CONCRETE", "PHOTO", "bucket container")
         self.assertEqual(policy.search_query(typed, False), "bucket")
@@ -236,6 +243,41 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("near-uniform", result["candidates"][0]["rejection"])
         self.assertEqual(result["proposed_candidate_id"], "item-1-03")
         self.assertEqual(result["review_status"], "needs_review")
+        self.assertEqual(searched[0][1]["region"], "us-en")
+        self.assertEqual(len(searched), 1, "a found image needs no retry")
+
+    def test_no_suitable_image_retries_the_bare_word_once(self):
+        import imagecollector
+        typed = policy.TypedQuery("cook", "STATE", "ICON", "person shaking head in confusion icon")
+        batch = SimpleNamespace(raw_count=2, candidates=[{"image_url": u, "source_page_url": "p", "title": u} for u in ("u2", "u3")])
+        searched = []
+        deps = dict(search=lambda q, **kw: searched.append(q) or batch, download=self.fake_download,
+                    normalize=imagecollector.normalize_image_to_jpeg)
+        # first search: every candidate below the threshold; the bare-word retry passes
+        scores = iter([[-9., -8.], [3., 1.]])
+        scorer = SimpleNamespace(score_matrix=lambda texts, paths: [next(scores)] + [[0., 0.]] * (len(texts) - 1))
+        result = pipeline.process_item(self.item, self.tmp, typed=typed, scorer=scorer, approved={}, **deps)
+        self.assertEqual(searched, ["person shaking head in confusion icon", "cook"])
+        self.assertEqual((result["status"], result["query"], result["query_strategy"]), ("PROPOSED", "cook", "retry_bare_word"))
+        self.assertEqual((result["word_type"], result["route"], result["first_attempt"]["status"]), ("STATE", "ICON", "NO_SUITABLE_IMAGE"))
+        # The runner rejects a proposal outside image_candidates/<item_id>/ (live run 2026-12-01 stopped on this).
+        self.assertTrue(Path(result["candidates"][0]["jpeg_path"]).is_relative_to(self.tmp / "item-1" / "retry"))
+        self.assertTrue((self.tmp / "item-1" / "01.jpg").exists(), "first-attempt files are kept")
+        # a retry that also fails stays explicit, and a bare-word query is never retried
+        searched.clear()
+        scorer = SimpleNamespace(score_matrix=lambda texts, paths: [[-9., -8.]] + [[0., 0.]] * (len(texts) - 1))
+        failed = pipeline.process_item(self.item, self.tmp, typed=typed, scorer=scorer, approved={}, **deps)
+        self.assertEqual((failed["status"], len(searched)), ("NO_SUITABLE_IMAGE", 2))
+        searched.clear()
+        bare = policy.TypedQuery("cook", "CONCRETE", "PHOTO", "cook")
+        pipeline.process_item(self.item, self.tmp, typed=bare, scorer=scorer, approved={}, **deps)
+        self.assertEqual(searched, ["cook"])
+        # a word the query contract rejects ("you" is banned) keeps the explicit result instead of raising (live A/B)
+        searched.clear()
+        phrase = {**self.item, "english": "thank you"}
+        social = policy.TypedQuery("thank you", "SOCIAL", "ICON", "person giving thanks icon")
+        kept = pipeline.process_item(phrase, self.tmp, typed=social, scorer=scorer, approved={}, **deps)
+        self.assertEqual((kept["status"], searched), ("NO_SUITABLE_IMAGE", ["person giving thanks icon"]))
 
     def test_prefetched_result_scores_like_inline_fetch(self):
         typed = policy.TypedQuery("cook", "ACTION", "ICON", "person cooking food icon")
@@ -295,6 +337,33 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(sorted(url for url, _ in calls), ["u1", "u2", "u3"])
         self.assertTrue(all(settings == pipeline.DOWNLOAD_SETTINGS for _, settings in calls))
         self.assertEqual([path.name for path in scored], ["01.img", "03.img"])
+
+    def test_slow_download_is_skipped_after_the_word_deadline(self):
+        batch = SimpleNamespace(raw_count=2, candidates=[{"image_url": "fast"}, {"image_url": "stuck"}])
+        release, late_done = Event(), Event()
+
+        def download(url, destination, **settings):
+            if url == "stuck":
+                release.wait(5)   # a host that never answers in time
+                late_done.set()
+                raise TimeoutError("late")
+            destination.write_bytes(url.encode())
+
+        def normalize(raw, jpeg):
+            jpeg.write_bytes(raw.read_bytes())
+
+        started = time.monotonic()
+        with patch.object(pipeline, "DOWNLOAD_DEADLINE_SECONDS", 0.3), patch.object(policy, "technical_rejection", return_value=None):
+            fetched = pipeline.fetch_item(self.item, self.tmp, typed=policy.TypedQuery("cook", "ACTION", "ICON", "icon"),
+                                          search=lambda *args, **kwargs: batch, download=download, normalize=normalize)
+        elapsed = time.monotonic() - started
+        release.set()
+        late_done.wait(5)   # let the late thread finish before tearDown removes the folder
+        time.sleep(0.2)
+        self.assertLess(elapsed, 2)
+        self.assertEqual([c["status"] for c in fetched["candidates"]], ["DOWNLOADED", "DOWNLOAD_FAILED"])
+        self.assertTrue(fetched["candidates"][1]["error"].startswith("DownloadDeadline"))
+        self.assertEqual(fetched["candidates"][1]["candidate_id"], f"{self.item['item_id']}-02")
 
     def test_approved_registry_reuse_carries_restriction(self):
         registry = json.loads((ROOT / "data/vocabulary/approved_images_v1.json").read_text(encoding="utf-8"))

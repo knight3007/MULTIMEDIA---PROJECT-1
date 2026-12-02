@@ -58,7 +58,7 @@ namespace MP1.Content
                 ir.ReadyInvariant = CheckReadyInvariant(it, dual, ir.Reasons);
                 if (!ir.ReadyInvariant) { r.ReadyUnplayable++; continue; }
 
-                bool imageOk = Verify(pack, it.Image, "image", ir);
+                bool imageOk = it.Image == null || Verify(pack, it.Image, "image", ir);   // null only with the D-092 marker (invariant above)
                 foreach (var mode in LearningModes.All)
                 {
                     var audio = it.AudioFor(mode);
@@ -102,7 +102,8 @@ namespace MP1.Content
         public static bool CheckReadyInvariant(PackItem it, bool dualAudio, List<string> reasons)
         {
             int before = reasons.Count;
-            if (it.Image == null) reasons.Add("ready nhưng thiếu image");
+            bool noImage = it.Image == null && it.ImageMissingReason != null;   // D-092: kept without an image, image checks do not apply
+            if (it.Image == null && !noImage) reasons.Add("ready nhưng thiếu image");
             if (dualAudio)
             {
                 if (it.AudioEnglish == null) reasons.Add("ready nhưng thiếu audio_english");
@@ -112,11 +113,12 @@ namespace MP1.Content
             if (it.TechnicalIntegrity != "pass") reasons.Add("technical_integrity chưa pass");
             if (it.ReviewStatus != "approved") reasons.Add("review_status chưa approved");
             if (it.ErrorCount != 0) reasons.Add("ready nhưng còn errors");
-            if (it.SemanticCorrectness != "pass" || it.ImageRelevance != "pass" || it.ImageVisualQuality != "pass" || it.AudioPronunciation != "pass")
-                reasons.Add("chưa đủ 4 tiêu chí chất lượng pass");
+            if (it.SemanticCorrectness != "pass" || it.AudioPronunciation != "pass" ||
+                (noImage ? it.ImageRelevance != "unknown" || it.ImageVisualQuality != "unknown" : it.ImageRelevance != "pass" || it.ImageVisualQuality != "pass"))
+                reasons.Add(noImage ? "không có ảnh: cần nghĩa + âm thanh pass, tiêu chí ảnh để unknown" : "chưa đủ 4 tiêu chí chất lượng pass");
             if (!HasEvidence(it, "semantic_correctness", null)) reasons.Add("thiếu evidence semantic_correctness");
-            if (!HasEvidence(it, "image_relevance", it.Image?.Sha256)) reasons.Add("thiếu evidence image_relevance khớp ảnh");
-            if (!HasEvidence(it, "image_visual_quality", it.Image?.Sha256)) reasons.Add("thiếu evidence image_visual_quality khớp ảnh");
+            if (!noImage && !HasEvidence(it, "image_relevance", it.Image?.Sha256)) reasons.Add("thiếu evidence image_relevance khớp ảnh");
+            if (!noImage && !HasEvidence(it, "image_visual_quality", it.Image?.Sha256)) reasons.Add("thiếu evidence image_visual_quality khớp ảnh");
             if (!HasAudioEvidence(it)) reasons.Add("thiếu evidence audio_pronunciation khớp âm thanh");
             if (!HasEvidence(it, "content_review", null, anyHash: true)) reasons.Add("approved nhưng thiếu evidence content_review");
             return reasons.Count == before;

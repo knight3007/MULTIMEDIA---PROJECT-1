@@ -23,6 +23,7 @@ from pathlib import Path
 from audiocollector import AUDIO_SOURCE, AUDIO_VOICE, synthesize_gtts_mp3, validate_audio
 from collector_common import PROJECT_ROOT
 from content_pack_builder import build_pack, source_pack, validate_pack
+import dictionary_lookup
 from excel_vocabulary_importer import accept, validate
 import image_pipeline_v2
 from image_pipeline_v2 import load_approved, process_item, sha256 as file_hash
@@ -34,6 +35,8 @@ from visual_query_policy import lookup_key
 OUTPUT_ROOT = PROJECT_ROOT / "reports" / "EXCEL_FULL_PIPELINE_FINAL"
 PARTIAL_READY_MIN = 5
 PARTIAL_REFRESH_STEP = 2   # R10: rebuild the early pack after this many more ready words, so learners get new words while the job runs
+HINT_WAIT_SECONDS = 0.5   # lookups run ahead of Qwen; a word whose lookup is still waiting on the rate limit just gets no hint
+DICTIONARY_LOOKUP = dictionary_lookup.lookup   # D-090; tests replace it so the offline suite never calls Wiktionary
 
 
 def language_modes():
@@ -110,6 +113,16 @@ def import_hint(row: dict) -> dict | None:
     return {"meaning": row["target_sense"]} if row.get("target_sense") else None
 
 
+def dictionary_hint(row: dict, future) -> dict | None:
+    """D-090: a Wiktionary gloss as the Qwen meaning, only when the workbook gives none; never blocks the job."""
+    if row.get("target_sense") or future is None:
+        return None
+    try:
+        return future.result(timeout=HINT_WAIT_SECONDS)
+    except Exception:
+        return None
+
+
 def classify_import_word(word: str, generator, hint: dict | None = None):
     """Classify with the workbook hint; a word Qwen cannot classify falls back to a photo query.
 
@@ -123,7 +136,8 @@ def classify_import_word(word: str, generator, hint: dict | None = None):
         words = re.sub(r"[^a-z]+", " ", word.lower()).split()
         if not words:
             raise
-        meaning = re.sub(r"[^a-z]+", " ", ((hint or {}).get("meaning") or "").lower()).split()
+        meaning = [w for w in re.sub(r"[^a-z]+", " ", ((hint or {}).get("meaning") or "").lower()).split()
+                   if w not in dictionary_lookup.POS_LABELS]   # a dictionary hint starts with its part of speech
         query = policy.normalize_query(" ".join(list(dict.fromkeys([*words, *(meaning or ["photo"])]))[:12]))  # the query contract rejects repeated words
         return policy.TypedQuery(word, "CONCRETE", "PHOTO", query), ("MULTIWORD_PHOTO_FALLBACK" if len(words) > 1 else "WORD_PHOTO_FALLBACK")
 
@@ -148,14 +162,23 @@ def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, appr
     typed, failures, fallbacks, fetches = {}, {}, {}, {}
     approved_rows = {row["item_id"] for row in rows if image_pipeline_v2.reuse_approved(row, approved)}
     fetch_pool = ThreadPoolExecutor(max_workers=1)
+    # Lookups run while Qwen loads, so they stay off the critical path (D-090).
+    lookup_pool = ThreadPoolExecutor(max_workers=1)   # Wikimedia rate limit: one paced request at a time
+    lookups = {row["item_id"]: lookup_pool.submit(DICTIONARY_LOOKUP, row["english"]) for row in rows if not row.get("target_sense")}
+    dictionary = {}
     generator = QwenQueryGenerator(batch_size=2)
     try:
         try:
             for index, row in enumerate(rows, start=1):
                 # The job screen shows the log tail; without this line it sits at 0 done for the whole Qwen phase.
                 print(f"[QWEN] query {index}/{len(rows)}: {row['english']}", flush=True)
+                found = dictionary_hint(row, lookups.get(row["item_id"]))
+                if found:
+                    dictionary[row["item_id"]] = found
+                gloss = dictionary_lookup.meaning_hint(found)
+                hint = {"meaning": gloss} if gloss else import_hint(row)
                 try:
-                    typed[row["item_id"]], fallbacks[row["item_id"]] = classify_import_word(row["english"], generator, import_hint(row))
+                    typed[row["item_id"]], fallbacks[row["item_id"]] = classify_import_word(row["english"], generator, hint)
                 except Exception as exc:
                     failures[row["item_id"]] = f"{type(exc).__name__}: {exc}"
                     continue
@@ -165,13 +188,14 @@ def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, appr
         finally:
             generator.close()
         process_scored(rows, candidate_dir, images, approved, manifest_path, on_complete, typed, failures, fallbacks, fetches,
-                       SiglipImageScorer)
+                       SiglipImageScorer, dictionary)
     finally:
         fetch_pool.shutdown(wait=True, cancel_futures=True)
+        lookup_pool.shutdown(wait=False, cancel_futures=True)
 
 
 def process_scored(rows, candidate_dir, images, approved, manifest_path, on_complete, typed, failures, fallbacks, fetches,
-                   scorer_class):
+                   scorer_class, dictionary=None):
     try:
         scorer = scorer_class() if any(t.route != "CURATE" for t in typed.values()) else None
         scorer_error = None
@@ -189,6 +213,8 @@ def process_scored(rows, candidate_dir, images, approved, manifest_path, on_comp
                                       prefetched=prefetched)
                 if fallbacks[item_id]:
                     result["query_fallback"] = fallbacks[item_id]
+                if dictionary and item_id in dictionary:
+                    result["dictionary_hint"] = dictionary[item_id]   # pos, gloss and Wiktionary source URL (CC BY-SA)
             except Exception as exc:
                 result = {"item_id": item_id, "english": row["english"], "status": "IMAGE_FAILED",
                           "error": f"{type(exc).__name__}: {exc}", "candidates": []}
@@ -427,9 +453,12 @@ def execute(workbook: Path, run_dir: Path | None = None, *, force_audio=False) -
                 "provider": audio[item_id][locale].get("provider"), "voice": audio[item_id][locale].get("voice")}
                 for locale, field in (("en", "english"), ("ja", "japanese"))}}
         item["stages"]["audio_generation"] = {"english": audio[item_id]["en"], "japanese": audio[item_id]["ja"]}
-        item["technical_integrity"] = "pass" if item.get("image") and item.get("audio_english") and item.get("audio_japanese") else "fail"
+        if not item.get("image"):
+            # D-092: a word without a usable image still reaches the learner; the gap is recorded, never filled.
+            item["extensions"]["image_missing_v1"] = {"reason": image_result.get("status") or "NO_IMAGE"}
+        item["technical_integrity"] = "pass" if item.get("audio_english") and item.get("audio_japanese") else "fail"
         item["status"] = "needs_review" if item["technical_integrity"] == "pass" else "failed"
-        item["errors"] = [] if item["status"] == "needs_review" else [{"stage": "image" if not item["image"] else "audio", "code": "NO_SUITABLE_IMAGE" if not item["image"] else "MISSING_AUDIO", "message": "Required media unavailable", "retryable": False}]
+        item["errors"] = [] if item["status"] == "needs_review" else [{"stage": "audio", "code": "MISSING_AUDIO", "message": "Required media unavailable", "retryable": False}]
         if previous != {key: value for key, value in item.items() if key not in {"stages", "planned_paths"}}:
             manifest["pack_version"] += 1
         save_json(run_dir / "processing_manifest.json", manifest)

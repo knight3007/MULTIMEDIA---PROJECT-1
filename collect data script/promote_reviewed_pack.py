@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from content_pack_builder import PackError, asset_file, build_pack, load_json, validate_pack
+from content_pack_builder import IMAGE_QUALITY, PackError, asset_file, build_pack, image_missing, load_json, validate_pack
 
 FORM_SCHEMA = "mp1_owner_pack_review_v1"
 QUALITY = ("semantic_correctness", "image_relevance", "image_visual_quality", "audio_pronunciation")
@@ -109,7 +109,10 @@ def apply_review(pack, form):
         en_sha, ja_sha = _asset_sha(item, "audio_english"), _asset_sha(item, "audio_japanese") or _asset_sha(item, "audio")
         if (entry.get("image_sha256"), entry.get("audio_english_sha256"), entry.get("audio_japanese_sha256")) != (image_sha, en_sha, ja_sha):
             raise PromotionError(f"{item['item_id']}: asset hashes in the form do not match the pack (review was of different bytes)")
-        if decision == "approved" and any(entry[d] != "pass" for d in QUALITY):
+        missing = image_missing(item) is not None
+        if missing and any(entry[d] != "pending" for d in IMAGE_QUALITY):
+            raise PromotionError(f"{item['item_id']}: no image, so the image dimensions must stay pending (D-092)")
+        if decision == "approved" and any(entry[d] != "pass" for d in QUALITY if not (missing and d in IMAGE_QUALITY)):
             raise PromotionError(f"{item['item_id']}: approved requires all four quality dimensions = pass")
 
         note = (entry.get("note") or "").strip()
@@ -172,10 +175,10 @@ def auto_ready_item(item, root):
         return False
     if any(not isinstance(item.get(k), str) or not item[k].strip() for k in ("english", "japanese", "vietnamese")):
         return False
-    if not item.get("image") or not item.get("audio_english") or not item.get("audio_japanese"):
+    if not item.get("image") and image_missing(item) is None or not item.get("audio_english") or not item.get("audio_japanese"):
         return False
     errors = []
-    for field in ("image", "audio_english", "audio_japanese"):
+    for field in ("image", "audio_english", "audio_japanese") if item.get("image") else ("audio_english", "audio_japanese"):
         asset_file(item[field], root, field, errors, True)
     return not errors
 
@@ -192,7 +195,8 @@ def auto_promote(manifest, output):
     form.update(reviewer="auto-pipeline", basis="automatic technical checks (D-062)")
     for entry, item in zip(form["items"], source["items"]):
         if auto_ready_item(item, manifest.parent):
-            entry.update(decision="approved", **{dimension: "pass" for dimension in QUALITY})
+            no_image = image_missing(item) is not None   # D-092: image dimensions stay pending, never a made-up pass
+            entry.update(decision="approved", **{d: "pending" if no_image and d in IMAGE_QUALITY else "pass" for d in QUALITY})
     if form["source_manifest_sha256"] != sha256_file(manifest):
         raise PromotionError("Source manifest changed during automatic review")
     pack, summary = apply_review(source, form)

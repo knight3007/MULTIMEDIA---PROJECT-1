@@ -307,8 +307,9 @@ namespace MP1.Library
                 ? "<color=#83E2B1>DÙNG ĐƯỢC CHO GAME · ready, media đã kiểm tra</color>"
                 : $"<color=#F2D4A7>CHỈ XEM ĐỂ KIỂM TRA · status {it.Status} · không đưa vào game</color>";
             info.text = $"<noparse>{it.ItemId}</noparse>\npack v{it.PackVersion} · {LearningModes.Id(LearningSession.Mode)}";
-            mediaStatus.text = "Đang tải ảnh…";
             SetTexture(null);
+            if (it.Image == null) { mediaStatus.text = "<color=#F2D4A7>Chưa có ảnh cho từ này</color>"; return; }   // D-092: the word stays, the card shows text only
+            mediaStatus.text = "Đang tải ảnh…";
             StartCoroutine(PackMediaLoader.LoadTexture(LearningSession.Pack, it.Image, (tex, err, ms) =>
             {
                 if (Current != it) { if (tex) Destroy(tex); return; } // user already moved on

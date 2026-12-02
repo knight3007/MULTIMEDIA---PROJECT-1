@@ -13,7 +13,7 @@ from pathlib import Path
 
 from query_generator import QueryGenerationError, normalize_query
 
-POLICY_VERSION = "image-pipeline-v3.2"
+POLICY_VERSION = "image-pipeline-v3.3"
 SELECTION_NOISE_PROMPTS = ("a picture full of text", "a collage of many small pictures",
                            "a technical diagram with labels", "a watermarked stock image", "an infographic")
 NOISE_WEIGHT = 0.5
@@ -139,6 +139,8 @@ def style_query(word: str, route: str, query: str) -> str:
             raise QueryGenerationError(f"concrete query must name the word and stay a photo query: {query!r}")
         if set(words[words.index(word.lower()) + 1:]) & NON_PHYSICAL_CLASSES:
             raise QueryGenerationError(f"{word!r} is not a physical noun ({query!r}); choose ACTION, STATE, SOCIAL, TIME or ABSTRACT")
+        if len(words) > 1 and words[-1] == "place":  # v3.3: "river place" / "tent place" matched named venues such as River Place condos
+            query = " ".join(words[:-1])
         return query
     # Collision-prone and meta tokens, digits and punctuation are stripped (not fatal).
     suffix = SUFFIX[route]

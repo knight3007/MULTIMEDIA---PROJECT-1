@@ -10,6 +10,8 @@ For such items, `pack.extensions.language_modes` must map `ENGLISH_TO_VIETNAMESE
 
 New packs may set `item.extensions.japanese_reading` to the hiragana reading of `japanese` when it contains kanji. Kana and Latin characters in the source are retained. The value is optional when no kanji is present or the reading dependency is unavailable. Consumers ignore an invalid value (not a string, not NFC, contains control characters, or longer than 64 characters) with a warning; the pack remains valid.
 
+Amendment (D-092, 2026-12-02): a word for which the pipeline found no usable image may still be `needs_review` or `ready` with `image: null` when it carries `item.extensions.image_missing_v1 = {"reason": <nonempty text>}` (for example `NO_SUITABLE_IMAGE`). The marker is only valid while `image` is null. Its `image_relevance` and `image_visual_quality` stay `unknown` with no image evidence; `ready` then requires the other two dimensions to pass. The gap is recorded, never filled with an invented image. Consumers show the word without a picture. Older packs are unaffected; an older reader that requires an image treats such an item as unplayable.
+
 ## Envelope and record shape
 
 All listed keys are required unless explicitly optional. Nullable fields must be present with null. Integers are positive safe JSON integers (`<= 9007199254740991`). Reject unknown core fields in v1 to catch typos; optional `extensions` object may carry namespaced, non-executable metadata and is ignored by v1 consumers. Reject unsupported contract_version and duplicate JSON keys. No implicit locale coercion.
@@ -38,7 +40,7 @@ Image supports `image/png` or `image/jpeg`; audio supports `audio/mpeg` or `audi
 | `pending → processing` | Valid accepted row; worker claims this item and records attempt privately. No gameplay inference. |
 | `processing → needs_review` | Both assets exist, technical pass, no active processing errors; content needs review or contains a review concern. Valid files alone lead here. |
 | `processing → failed` | Any stage cannot complete required output; errors contains at least one actionable error. Technical or quality results reflect actual evidence, not invented success. |
-| `needs_review → ready` | Both assets, technical pass, all four quality dimensions pass with matching evidence, review approved, errors empty. Distribution may remain unknown/restricted for local use. |
+| `needs_review → ready` | Both assets (or audio plus the D-092 `image_missing_v1` marker), technical pass, all four quality dimensions pass with matching evidence (the two image dimensions stay `unknown` under the marker), review approved, errors empty. Distribution may remain unknown/restricted for local use. |
 | `needs_review → failed` | Reviewer rejects; review rejected and a review-stage error explains why. A quality fail can remain needs_review while a correction/replacement is pending. |
 | `failed → pending` | Explicit retry/correction action; errors moved to private attempt history and cleared in new snapshot. Invalidate affected checks/review; retain unrelated evidence only if text/asset hashes unchanged. |
 | `needs_review or ready → pending` | Explicit text/asset-affecting edit or regeneration request; clear item review approval, invalidate affected quality/technical/distribution evidence, schedule new processing. Same item_id retained. |

@@ -231,6 +231,31 @@ namespace MP1.Tests
         }
 
         [Test]
+        public void WordWithoutImageStaysPlayableOnlyWithTheMarker()
+        {
+            // D-092: no image found, the word still goes to flashcards and the game; nothing claims an image pass.
+            using (var b = new TestPackBuilder())
+            {
+                var kept = b.AddItem("ready", "Apple", "りんご", "Quả táo");
+                var unmarked = b.AddItem("ready", "Eat", "食べる", "Ăn");
+                foreach (var item in new[] { kept, unmarked })
+                {
+                    item["image"] = null;
+                    var q = (Dictionary<string, object>)item["quality"];
+                    q["image_relevance"] = q["image_visual_quality"] = "unknown";
+                    ((List<object>)q["evidence"]).RemoveAll(e => ((string)((Dictionary<string, object>)e)["dimension"]).StartsWith("image_"));
+                }
+                kept["extensions"] = new Dictionary<string, object> { { "image_missing_v1", new Dictionary<string, object> { { "reason", "NO_SUITABLE_IMAGE" } } } };
+                var load = ContentPackReader.Load(b.Write());
+                Assert.IsTrue(load.Ok, string.Join(";", load.Errors));
+                var rep = PackEligibility.Evaluate(load.Pack);
+                Assert.AreEqual("NO_SUITABLE_IMAGE", rep.Items[0].Item.ImageMissingReason);
+                Assert.IsTrue(rep.Items[0].EligibleEnglish && rep.Items[0].EligibleJapanese, string.Join(";", rep.Items[0].Reasons));
+                Assert.IsFalse(rep.Items[1].EligibleEnglish || rep.Items[1].EligibleJapanese, "no image and no marker stays unplayable");
+            }
+        }
+
+        [Test]
         public void LegacySingleAudioPackSupportsJapaneseOnly()
         {
             using (var b = new TestPackBuilder(dual: false))

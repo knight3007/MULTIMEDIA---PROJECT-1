@@ -172,6 +172,45 @@ class PromoteReviewedPackTests(unittest.TestCase):
             promote.auto_promote(self.manifest, self.out)
         self.assertFalse(self.out.exists())
 
+    def dual_pack(self):
+        pack = json.loads(self.manifest.read_text(encoding="utf-8"))
+        item = pack["items"][0]
+        item["audio_english"] = copy.deepcopy(item["audio"])
+        item["audio_japanese"] = copy.deepcopy(item["audio"])
+        item["extensions"] = {"dual_audio_v1": {
+            "en": {"locale": "en", "text": item["english"], "sha256": item["audio"]["sha256"]},
+            "ja": {"locale": "ja", "text": item["japanese"], "sha256": item["audio"]["sha256"]}}}
+        pack["extensions"] = {"language_modes": {
+            "ENGLISH_TO_VIETNAMESE": {"source": "english", "translation": "vietnamese", "audio": "audio_english"},
+            "JAPANESE_TO_VIETNAMESE": {"source": "japanese", "translation": "vietnamese", "audio": "audio_japanese"}}}
+        return pack, item
+
+    def test_word_without_image_is_kept_ready_with_image_dimensions_unknown(self):
+        # D-092: no image found, the word still reaches the flashcards; nothing claims the image passed.
+        pack, item = self.dual_pack()
+        item["image"] = None
+        item["extensions"]["image_missing_v1"] = {"reason": "NO_SUITABLE_IMAGE"}
+        self.manifest.write_text(json.dumps(pack), encoding="utf-8")
+        self.assertEqual(promote.auto_promote(self.manifest, self.out)["ready"], 1)
+        promoted = json.loads((self.out / "content_pack.json").read_text(encoding="utf-8"))
+        ready = promoted["items"][0]
+        self.assertEqual((ready["status"], ready["image"]), ("ready", None))
+        self.assertEqual([ready["quality"][d] for d in promote.QUALITY], ["pass", "unknown", "unknown", "pass"])
+        self.assertFalse(any(e["dimension"].startswith("image_") for e in ready["quality"]["evidence"]))
+        self.assertTrue(validate_pack(promoted, self.out)["valid"])
+
+    def test_image_missing_marker_rules(self):
+        pack, item = self.dual_pack()
+        item["extensions"]["image_missing_v1"] = {"reason": "NO_SUITABLE_IMAGE"}   # marker beside a real image
+        self.assertFalse(validate_pack(pack, self.source)["valid"])
+        item["image"] = None
+        self.assertTrue(validate_pack(pack, self.source)["valid"])
+        item["quality"]["image_relevance"] = "pass"                                 # a pass for an image that does not exist
+        self.assertFalse(validate_pack(pack, self.source)["valid"])
+        item["quality"]["image_relevance"] = "unknown"
+        del item["extensions"]["image_missing_v1"]                                  # no image and no marker
+        self.assertFalse(validate_pack(pack, self.source)["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

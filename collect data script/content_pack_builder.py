@@ -16,6 +16,7 @@ from excel_vocabulary_importer import payload_hash
 from japanese_reading import reading
 
 QUALITY = ("semantic_correctness", "image_relevance", "image_visual_quality", "audio_pronunciation")
+IMAGE_QUALITY = ("image_relevance", "image_visual_quality")
 ITEM_KEYS = {"item_id", "source_row", "english", "japanese", "vietnamese", "target_sense", "status", "review_status", "quality", "technical_integrity", "distribution", "image", "audio", "errors"}
 ASSET_KEYS = {"path", "mime_type", "sha256", "size_bytes", "source"}
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "audio/mpeg": "mp3", "audio/wav": "wav"}
@@ -25,6 +26,12 @@ WHITESPACE = "\t\n\v\f\r \u0085\u00a0\u1680" + "".join(map(chr, range(0x2000, 0x
 
 class PackError(ValueError):
     pass
+
+
+def image_missing(item):
+    """D-092 marker: a ready word may have no image when the pipeline found none; returns the marker or None."""
+    extensions = item.get("extensions")
+    return extensions.get("image_missing_v1") if isinstance(extensions, dict) else None
 
 
 def load_json(path):
@@ -250,11 +257,20 @@ def validate_pack(pack, asset_root=None, check_assets=True, mode="private"):
                     errors.append(f"{prefix}: invalid error entry")
         if bool(item_errors) != (status == "failed"):
             errors.append(f"{where}.errors: failed requires errors; other states require empty errors")
-        if status in {"needs_review", "ready"} and (not item["image"] or not item["audio"] or dual and (not item.get("audio_english") or not item.get("audio_japanese")) or item["technical_integrity"] != "pass"):
+        missing = image_missing(item)
+        if missing is not None:
+            if not isinstance(missing, dict) or set(missing) != {"reason"} or not isinstance(missing["reason"], str) or not missing["reason"]:
+                errors.append(f"{where}.extensions.image_missing_v1: expected {{reason: nonempty text}}")
+            if item["image"] is not None:
+                errors.append(f"{where}.extensions.image_missing_v1: only allowed when image is null")
+            if isinstance(quality, dict) and any(quality.get(key) != "unknown" for key in IMAGE_QUALITY):
+                errors.append(f"{where}.quality: image dimensions must stay unknown when the image is missing")
+        if status in {"needs_review", "ready"} and (not item["image"] and missing is None or not item["audio"] or dual and (not item.get("audio_english") or not item.get("audio_japanese")) or item["technical_integrity"] != "pass"):
             errors.append(f"{where}.status: both verified media and technical pass required")
         if status == "ready":
             ready += 1
-            if item["review_status"] != "approved" or not isinstance(quality, dict) or any(quality.get(key) != "pass" for key in QUALITY):
+            required = [key for key in QUALITY if missing is None or key not in IMAGE_QUALITY]
+            if item["review_status"] != "approved" or not isinstance(quality, dict) or any(quality.get(key) != "pass" for key in required):
                 errors.append(f"{where}.status: ready requires approval and four quality passes")
         else:
             kinds = ("image", "audio_english", "audio_japanese") if dual else ("image", "audio")

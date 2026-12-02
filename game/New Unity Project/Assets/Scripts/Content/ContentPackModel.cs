@@ -40,6 +40,7 @@ namespace MP1.Content
         public List<QualityEvidence> Evidence = new List<QualityEvidence>();
         public MediaAsset Image, Audio, AudioEnglish, AudioJapanese;
         public bool HasDualAudioFields;   // item carries audio_english / audio_japanese keys
+        public string ImageMissingReason; // D-092: extensions.image_missing_v1 — the pipeline found no usable image
         public int ErrorCount;
 
         /// <summary>Legacy <c>audio</c> is an exact alias of <c>audio_japanese</c>.</summary>

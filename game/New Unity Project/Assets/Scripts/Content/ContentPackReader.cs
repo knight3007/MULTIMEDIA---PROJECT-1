@@ -134,6 +134,12 @@ namespace MP1.Content
             };
             if (it.ItemId != null && !(it.ItemId.StartsWith("item-") && Uuid4.IsMatch(it.ItemId.Substring(5)))) errs.Add($"{at}: item_id phải có dạng item-UUIDv4.");
 
+            if (o.TryGetValue("extensions", out var ext2) && ext2 is Dictionary<string, object> ext2o && ext2o.TryGetValue("image_missing_v1", out var missing))
+            {
+                if (missing is Dictionary<string, object> mo && mo.Count == 1 && mo.TryGetValue("reason", out var why) && why is string reason && reason.Length > 0)
+                    it.ImageMissingReason = reason;
+                else errs.Add($"{at}.extensions.image_missing_v1 phải là {{reason: chuỗi}}.");
+            }
             if (o.TryGetValue("extensions", out var extensions) && extensions is Dictionary<string, object> itemExtensions &&
                 itemExtensions.TryGetValue("japanese_reading", out var value))
             {
@@ -166,6 +172,7 @@ namespace MP1.Content
             if (o.TryGetValue("errors", out var er)) { if (er is List<object> el) it.ErrorCount = el.Count; else errs.Add($"{at}.errors phải là mảng."); }
 
             it.Image = Asset(o, "image", at, errs, "image/");
+            if (it.ImageMissingReason != null && it.Image != null) errs.Add($"{at}: image_missing_v1 chỉ dùng khi image là null.");
             it.Audio = Asset(o, "audio", at, errs, "audio/");
             it.AudioEnglish = Asset(o, "audio_english", at, errs, "audio/");
             it.AudioJapanese = Asset(o, "audio_japanese", at, errs, "audio/");

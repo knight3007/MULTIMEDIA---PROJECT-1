@@ -219,7 +219,9 @@ class DualAudioTests(unittest.TestCase):
             self.assertEqual(manifest["audio_english"], {"sha256": "en-hash"})
             self.assertNotIn("audio_japanese", manifest)
             self.assertEqual(manifest["status"], "failed")
-            self.assertEqual(manifest["errors"][0]["code"], "NO_SUITABLE_IMAGE")
+            # D-092: the missing image is recorded, not an error; the missing Japanese audio fails the item.
+            self.assertEqual(manifest["errors"][0]["code"], "MISSING_AUDIO")
+            self.assertEqual(manifest["extensions"]["image_missing_v1"], {"reason": "NO_SUITABLE_IMAGE"})
             self.assertEqual(runner.load(root / "image_selection_manifest.json")[0]["reason"], "LOW_CONFIDENCE")
 
     def test_new_proposal_uses_only_scored_valid_candidate_in_its_item_folder(self):
@@ -328,6 +330,53 @@ if __name__ == "__main__":
 
 
 class OverlapTests(unittest.TestCase):
+    def setUp(self):
+        lookup = patch.object(runner, "DICTIONARY_LOOKUP", return_value=None)   # never call Wiktionary offline
+        lookup.start()
+        self.addCleanup(lookup.stop)
+
+    def test_dictionary_gloss_is_the_meaning_only_without_a_workbook_sense(self):
+        import image_pipeline_v2
+        import query_generator
+        import image_scorer
+
+        class Generator:
+            def __init__(self, **_):
+                pass
+
+            def close(self):
+                pass
+
+        seen = {}
+        typed = runner.policy.TypedQuery("x", "CONCRETE", "PHOTO", "x photo")
+
+        def classify(word, generator, hint=None):
+            seen[word] = hint
+            return typed, None
+
+        def fetch(row, out_dir, *, typed, **_):
+            return {"item_id": row["item_id"], "english": row["english"], "query": typed.query, "_fetched": True,
+                    "candidates": [], "raw_result_count": 0}
+
+        gloss = {"pos": "adjective", "gloss": "made up of liquid or moisture", "source": "https://en.wiktionary.org/x"}
+        rows = [{"item_id": "item-0", "english": "wet", "japanese": "ja", "vietnamese": "ướt"},
+                {"item_id": "item-1", "english": "bat", "japanese": "ja", "vietnamese": "vi", "target_sense": "the flying mammal"},
+                {"item_id": "item-2", "english": "zzz", "japanese": "ja", "vietnamese": "vi"}]
+        looked = []
+        images = {}
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(runner, "DICTIONARY_LOOKUP", side_effect=lambda w: looked.append(w) or (gloss if w == "wet" else None)), \
+                patch.object(query_generator, "QwenQueryGenerator", Generator), \
+                patch.object(image_scorer, "SiglipImageScorer", lambda: SimpleNamespace(score_matrix=lambda t, p: [])), \
+                patch.object(runner, "classify_import_word", side_effect=classify), \
+                patch.object(image_pipeline_v2, "fetch_item", side_effect=fetch):
+            runner.process_new_images(rows, Path(tmp), images, {}, Path(tmp) / "m.json")
+        self.assertEqual(sorted(looked), ["wet", "zzz"], "a workbook sense skips the lookup")
+        self.assertEqual(seen, {"wet": {"meaning": "adjective: made up of liquid or moisture"},
+                                "bat": {"meaning": "the flying mammal"}, "zzz": None})
+        self.assertEqual(images["item-0"]["dictionary_hint"], gloss)
+        self.assertNotIn("dictionary_hint", images["item-2"])
+
     def test_fetch_starts_before_qwen_closes_and_scoring_after(self):
         import image_pipeline_v2
         import query_generator
