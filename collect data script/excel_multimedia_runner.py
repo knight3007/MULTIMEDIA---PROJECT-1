@@ -37,6 +37,40 @@ PARTIAL_READY_MIN = 5
 PARTIAL_REFRESH_STEP = 2   # R10: rebuild the early pack after this many more ready words, so learners get new words while the job runs
 HINT_WAIT_SECONDS = 0.5   # lookups run ahead of Qwen; a word whose lookup is still waiting on the rate limit just gets no hint
 DICTIONARY_LOOKUP = dictionary_lookup.lookup   # D-090; tests replace it so the offline suite never calls Wiktionary
+HARD_WORD_TABLE = Path(__file__).with_name("hard_word_queries_v1.json")   # D-094
+
+
+def load_hard_words(path: Path = HARD_WORD_TABLE) -> dict[str, str]:
+    """D-094: verified icon queries for hard words, keyed by lower-case English; a missing table means no entries."""
+    if not path.is_file():
+        return {}
+    return {e["english"].strip().lower(): e["query"] for e in json.loads(path.read_text(encoding="utf-8"))["entries"]}
+
+
+def hard_word_query(row: dict, table: dict[str, str]):
+    """A table hit replaces Qwen, but only when the workbook gives no target_sense (that sense may differ)."""
+    query = None if row.get("target_sense") else table.get(row["english"].strip().lower())
+    return policy.TypedQuery(row["english"], "STATE", "ICON", query) if query else None
+
+
+def guard_query(typed):
+    """D-094: put the word in front of a non-photo query that never names it (a prefix match covers inflections).
+
+    Live 85-word A/B: wrong images 14 -> 7. Photo queries are left alone.
+    """
+    from query_generator import QueryGenerationError
+    if typed.route == "PHOTO" or not typed.query:
+        return typed
+    first = typed.word.lower().split()[0]
+    key = first[:max(3, len(first) - 2)]
+    if any(token.startswith(key) for token in typed.query.split()):
+        return typed
+    lead = [t for t in typed.word.lower().split() if t not in policy.META_TOKENS | policy.NON_PHOTO_BANNED]
+    try:
+        return policy.TypedQuery(typed.word, typed.word_type, typed.route,
+                                 policy.normalize_query(" ".join(dict.fromkeys(lead + typed.query.split()))))
+    except QueryGenerationError:
+        return typed
 
 
 def language_modes():
@@ -164,7 +198,9 @@ def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, appr
     fetch_pool = ThreadPoolExecutor(max_workers=1)
     # Lookups run while Qwen loads, so they stay off the critical path (D-090).
     lookup_pool = ThreadPoolExecutor(max_workers=1)   # Wikimedia rate limit: one paced request at a time
-    lookups = {row["item_id"]: lookup_pool.submit(DICTIONARY_LOOKUP, row["english"]) for row in rows if not row.get("target_sense")}
+    table = load_hard_words()
+    lookups = {row["item_id"]: lookup_pool.submit(DICTIONARY_LOOKUP, row["english"])
+               for row in rows if not row.get("target_sense") and not hard_word_query(row, table)}
     dictionary = {}
     generator = QwenQueryGenerator(batch_size=2)
     try:
@@ -172,13 +208,20 @@ def process_new_images(rows: list[dict], candidate_dir: Path, images: dict, appr
             for index, row in enumerate(rows, start=1):
                 # The job screen shows the log tail; without this line it sits at 0 done for the whole Qwen phase.
                 print(f"[QWEN] query {index}/{len(rows)}: {row['english']}", flush=True)
+                hit = hard_word_query(row, table)
+                if hit:
+                    typed[row["item_id"]], fallbacks[row["item_id"]] = hit, "HARD_WORD_TABLE"   # recorded as query_fallback
+                    if row["item_id"] not in approved_rows:
+                        fetches[row["item_id"]] = fetch_pool.submit(image_pipeline_v2.fetch_item, row, candidate_dir, typed=hit)
+                    continue
                 found = dictionary_hint(row, lookups.get(row["item_id"]))
                 if found:
                     dictionary[row["item_id"]] = found
                 gloss = dictionary_lookup.meaning_hint(found)
                 hint = {"meaning": gloss} if gloss else import_hint(row)
                 try:
-                    typed[row["item_id"]], fallbacks[row["item_id"]] = classify_import_word(row["english"], generator, hint)
+                    raw, fallbacks[row["item_id"]] = classify_import_word(row["english"], generator, hint)
+                    typed[row["item_id"]] = guard_query(raw)
                 except Exception as exc:
                     failures[row["item_id"]] = f"{type(exc).__name__}: {exc}"
                     continue

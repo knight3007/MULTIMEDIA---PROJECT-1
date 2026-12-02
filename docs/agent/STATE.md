@@ -1,9 +1,11 @@
 # Current state
 
-- 2026-12-02, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **D-092 and D-093 done (owner requests).**
+- 2026-12-02, `feature/unity-g008-baseline` / `82672dc` + uncommitted: **v3.4 applied (D-094).** Guard and hard-word table are wired into the runner. Live 20 words: 20/20 usable, 353 s total, Học ngay 238 s. Python 264/264. Docker stopped. Not committed.
+
+- 2026-12-02, `feature/unity-g008-baseline` / `fcfa16c` (committed): **D-092 and D-093 done (owner requests).**
   - D-092: a word without an image stays in the pack and the game (marker `extensions.image_missing_v1`, image checks `unknown`).
   - D-093: download limit 6 s per attempt, 15 s per word. Live 20 words: wall 395 s → 357 s, image fetch 318 s → 54 s; Học ngay unchanged (Qwen-bound).
-  - Tests: Python 259/259, Unity EditMode 224/224, PlayMode 109/109. No new build. Docker stopped. Not committed.
+  - Tests: Python 259/259, Unity EditMode 224/224, PlayMode 109/109. No new build. Docker stopped. Committed `fcfa16c` + docs `82672dc`, not pushed.
 
 - 2026-12-01, `feature/unity-g008-baseline` / `9819b43` + uncommitted: **Hard-word query table (32 words).**
   - Qwen + guard gives 9 / 32 usable on these words. Hand-written queries give 26 / 32 each, and 30 / 32 when the better one is kept per word.

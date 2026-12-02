@@ -1,0 +1,159 @@
+{
+ "version": 1,
+ "status": "CONFIRMED (D-094), used by excel_multimedia_runner.py",
+ "purpose": "Verified image-search queries for hard words (size, amount, feeling, time), used instead of the Qwen query.",
+ "rule": "Use an entry only when the workbook row has no target_sense; the query is searched as a non-photo (ICON) query and still scored by SigLIP with the normal threshold.",
+ "verified": "2026-12-01 live run (32 words, two candidates each): each kept query passed the SigLIP threshold itself and its pick was labelled usable under D-091 (agent as the only rater).",
+ "entries": [
+  {
+   "english": "shy",
+   "query": "shy girl blushing cartoon",
+   "vietnamese_sense": "nhút nhát"
+  },
+  {
+   "english": "empty",
+   "query": "empty glass icon",
+   "vietnamese_sense": "trống rỗng"
+  },
+  {
+   "english": "full",
+   "query": "full glass of water icon",
+   "vietnamese_sense": "đầy"
+  },
+  {
+   "english": "short",
+   "query": "short boy next to tall man cartoon",
+   "vietnamese_sense": "thấp"
+  },
+  {
+   "english": "tall",
+   "query": "tall and short person standing together icon",
+   "vietnamese_sense": "cao"
+  },
+  {
+   "english": "small",
+   "query": "small and big ball comparison icon",
+   "vietnamese_sense": "nhỏ"
+  },
+  {
+   "english": "big",
+   "query": "big and small ball comparison icon",
+   "vietnamese_sense": "to, lớn"
+  },
+  {
+   "english": "fast",
+   "query": "fast running cheetah cartoon",
+   "vietnamese_sense": "nhanh"
+  },
+  {
+   "english": "slow",
+   "query": "slow snail cartoon",
+   "vietnamese_sense": "chậm"
+  },
+  {
+   "english": "ancient",
+   "query": "ancient temple ruins illustration",
+   "vietnamese_sense": "cổ xưa"
+  },
+  {
+   "english": "quiet",
+   "query": "quiet sign finger on lips icon",
+   "vietnamese_sense": "yên tĩnh"
+  },
+  {
+   "english": "long",
+   "query": "long and short pencil comparison icon",
+   "vietnamese_sense": "dài"
+  },
+  {
+   "english": "thin",
+   "query": "thin and thick book comparison icon",
+   "vietnamese_sense": "mỏng"
+  },
+  {
+   "english": "thick",
+   "query": "thick and thin book comparison icon",
+   "vietnamese_sense": "dày"
+  },
+  {
+   "english": "wide",
+   "query": "wide and narrow road comparison icon",
+   "vietnamese_sense": "rộng"
+  },
+  {
+   "english": "narrow",
+   "query": "narrow alley street illustration",
+   "vietnamese_sense": "hẹp"
+  },
+  {
+   "english": "high",
+   "query": "high mountain peak illustration",
+   "vietnamese_sense": "cao"
+  },
+  {
+   "english": "low",
+   "query": "low and high wall comparison icon",
+   "vietnamese_sense": "thấp"
+  },
+  {
+   "english": "deep",
+   "query": "deep ocean diver illustration",
+   "vietnamese_sense": "sâu"
+  },
+  {
+   "english": "near",
+   "query": "near and far trees distance illustration",
+   "vietnamese_sense": "gần"
+  },
+  {
+   "english": "far",
+   "query": "far away road to horizon illustration",
+   "vietnamese_sense": "xa"
+  },
+  {
+   "english": "late",
+   "query": "late person running to work clock icon",
+   "vietnamese_sense": "muộn"
+  },
+  {
+   "english": "new",
+   "query": "brand new car with ribbon icon",
+   "vietnamese_sense": "mới"
+  },
+  {
+   "english": "same",
+   "query": "identical twins cartoon",
+   "vietnamese_sense": "giống nhau"
+  },
+  {
+   "english": "different",
+   "query": "different shapes and colors icon",
+   "vietnamese_sense": "khác nhau"
+  },
+  {
+   "english": "many",
+   "query": "many apples icon",
+   "vietnamese_sense": "nhiều"
+  },
+  {
+   "english": "few",
+   "query": "few apples on table icon",
+   "vietnamese_sense": "ít"
+  },
+  {
+   "english": "cheap",
+   "query": "low price sale tag icon",
+   "vietnamese_sense": "rẻ"
+  },
+  {
+   "english": "expensive",
+   "query": "expensive diamond ring price tag icon",
+   "vietnamese_sense": "đắt"
+  },
+  {
+   "english": "weak",
+   "query": "weak person struggling to lift dumbbell cartoon",
+   "vietnamese_sense": "yếu"
+  }
+ ]
+}

@@ -448,6 +448,64 @@ class OverlapTests(unittest.TestCase):
         self.assertEqual([row["item_id"] for row in done], ["item-0", "item-1", "item-2"])
 
 
+class QueryGuardTests(unittest.TestCase):
+    """D-094: code guard on Qwen queries and the verified hard-word table."""
+
+    def typed(self, word, route, query):
+        return runner.policy.TypedQuery(word, "STATE", route, query)
+
+    def test_guard_puts_the_word_in_front_of_an_icon_query_that_lacks_it(self):
+        self.assertEqual(runner.guard_query(self.typed("angry", "ICON", "red face steam icon")).query, "angry red face steam icon")
+
+    def test_guard_leaves_photo_named_and_inflected_queries_alone(self):
+        for word, route, query in (("angry", "PHOTO", "red face steam"), ("swim", "ICON", "person swimming icon"),
+                                   ("wet", "ICON", "wet dog icon")):
+            self.assertEqual(runner.guard_query(self.typed(word, route, query)).query, query)
+
+    def test_table_is_used_only_without_a_workbook_sense(self):
+        table = {"shy": "shy girl blushing cartoon"}
+        hit = runner.hard_word_query({"english": " Shy ", "target_sense": None}, table)
+        self.assertEqual((hit.route, hit.query), ("ICON", "shy girl blushing cartoon"))
+        self.assertIsNone(runner.hard_word_query({"english": "shy", "target_sense": "timid"}, table))
+        self.assertIsNone(runner.hard_word_query({"english": "cat"}, table))
+
+    def test_shipped_table_loads_and_a_missing_table_is_empty(self):
+        table = runner.load_hard_words()
+        self.assertGreaterEqual(len(table), 30)
+        self.assertTrue(all(q == runner.policy.normalize_query(q) for q in table.values()))
+        self.assertEqual(runner.load_hard_words(Path(tempfile.gettempdir()) / "no-such-table.json"), {})
+
+    def test_table_word_skips_qwen_and_dictionary_and_is_labelled(self):
+        import image_pipeline_v2
+        import query_generator
+        import image_scorer
+
+        class Generator:
+            def __init__(self, **_):
+                pass
+
+            def close(self):
+                pass
+
+        classified, looked, fetched = [], [], {}
+
+        def fetch(row, out_dir, *, typed, **_):
+            fetched.setdefault(row["english"], typed.query)   # later calls are the bare-word retry
+            return {"item_id": row["item_id"], "english": row["english"], "query": typed.query, "_fetched": True,
+                    "candidates": [], "raw_result_count": 0}
+
+        rows = [{"item_id": "item-0", "english": "shy", "japanese": "ja", "vietnamese": "vi"},
+                {"item_id": "item-1", "english": "angry", "japanese": "ja", "vietnamese": "vi"}]
+        images = {}
+        with tempfile.TemporaryDirectory() as tmp,                 patch.object(runner, "DICTIONARY_LOOKUP", side_effect=lambda w: looked.append(w)),                 patch.object(runner, "load_hard_words", return_value={"shy": "shy girl blushing cartoon"}),                 patch.object(query_generator, "QwenQueryGenerator", Generator),                 patch.object(image_scorer, "SiglipImageScorer", lambda: SimpleNamespace(score_matrix=lambda t, p: [])),                 patch.object(runner, "classify_import_word",
+                             side_effect=lambda w, g, h=None: classified.append(w) or (self.typed(w, "ICON", "red face icon"), None)),                 patch.object(image_pipeline_v2, "fetch_item", side_effect=fetch):
+            runner.process_new_images(rows, Path(tmp), images, {}, Path(tmp) / "m.json")
+        self.assertEqual((classified, looked), (["angry"], ["angry"]))
+        self.assertEqual(fetched, {"shy": "shy girl blushing cartoon", "angry": "angry red face icon"})
+        self.assertEqual(images["item-0"]["query_fallback"], "HARD_WORD_TABLE")
+        self.assertNotIn("query_fallback", images["item-1"])
+
+
 class ImportHintTests(unittest.TestCase):
     def test_hint_carries_only_target_sense(self):
         self.assertEqual(runner.import_hint({"english": "bat", "japanese": "コウモリ", "vietnamese": "con dơi",
